@@ -26,3 +26,10 @@
 - The lent van could spawn boxed in by parked cars, and the first metres ruined the cargo. The loading bay is now cleared.
 - Parked cars faced against the traffic.
 - The ship's arrival was hidden behind crane legs; the camera moved to the water side and the ship got deck lights.
+
+## Session 3
+**Audit first, then fixes.** Suspected bugs were proved with a small probe before touching the code, then turned into permanent checks.
+
+- A check for the driver's head was added after a screenshot looked odd. It showed that every Solano driver in the city had their head through the roof.
+- The first indicators were boxes that stuck out of curved lamps. They are now cut from the lamp surface itself.
+- Godot's process-time monitors report peaks, so they were left out of the performance report.

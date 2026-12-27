@@ -1,0 +1,22 @@
+# Bug tracker
+Severity: **A** loses data or blocks play, **B** clearly wrong in normal play, **C** small.
+Fixed bugs were reproduced before the fix. The check named in the last column is in `game/tests/run_tests.gd`, group `e`.
+
+| # | Sev. | Problem | Where | Cause | Fix | Status, check |
+|---|---|---|---|---|---|---|
+| 1 | A | New game overwrites photos of the previous game | `player.gd` `take_photo` | file number came from a counter that a new game resets | next unused number is read from the folder | fixed, "does not overwrite old photos" |
+| 2 | A | A save from a newer game version was loaded as if it were current, then overwritten | `save_system.gd` | version was never compared with the current one | refused, named in the menu, set aside as `.old` before writing | fixed, "newer version is refused", "set aside" |
+| 3 | A | Freeing traffic could delete a car with Kai inside | `traffic.gd` `clear` | driver not checked | Kai gets out first | fixed, "never deletes a car with Kai in it" |
+| 4 | A | Android back button closed the game at once | `project.godot` | engine default | back closes panels, then pauses | fixed, "back opens the pause menu" (logic only, not on a phone) |
+| 5 | B | Pressing R repeatedly lifted a car 18.9 m in 2 s | `vehicle.gd` `recover` | each press added 1 m, no cooldown | placed on the ground under it, 2.5 s cooldown | fixed, "repeated flips cannot lift the car" |
+| 6 | B | A car that left the world fell for ever | `vehicle.gd` | only the player had a limit | returned to the nearest free kerb; flip also rescues it from the sea | fixed, "below the world", "brought ashore" |
+| 7 | B | Kai walked through the car to reach the driver door (39 frames inside the body) | `player.gd` `enter_vehicle` | straight tween | path around the bodywork | fixed, 16 entries, 4 car types |
+| 8 | B | Driver's head came through the roof of the Solano and touched the Mesa roof, also in traffic | `make_vehicles.py` | seat too high | seat and wheel lowered, models rebuilt | fixed, "head is under the roof", 5 types |
+| 9 | B | Valet and loading repaired the car for free; the parked place was lost | `traffic.gd`, `game.gd` | condition and place not stored | both saved; loading also puts Kai back at the wheel | fixed, "valet does not repair", "car condition is saved" |
+| 10 | B | Touch buttons could not be rearranged on the first run | `settings.gd` | shallow copy of a constant is read-only | deep copy | fixed, "touch layout can be changed" |
+| 11 | C | Nodes and sounds leaked at exit | `menu.gd`, `settings_panel.gd`, `game.gd` | unused nodes; audio thread stopped too late | removed; short wait before quitting | fixed, `--verbose` run reports 0 leaks |
+| 12 | C | Two different lower limits for energy | `player.gd`, `game.gd` | duplicated number | one constant | fixed, by reading |
+| 13 | C | Two settings existed in the file but did nothing | `settings.gd` | never connected | one removed, one became "Press once to run" | fixed, "one press keeps running" |
+| 14 | B | A save check failed now and then | `Scripts/test.sh` | sets running in parallel shared one save folder | own folder for each set, which also protects real saves | fixed, five full runs in a row |
+| 15 | C | Buildings below 100% resolution scale show rounded window corners | renderer | upscaler | none yet | open |
+| 16 | C | First seconds can stutter | renderer | shader compilation | part of it is done behind the loading screen | open, needs a real GPU |

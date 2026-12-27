@@ -1,4 +1,11 @@
 # Changelog
+## 0.3.0 - Audit
+- New: crouching, first person on foot, indicators for the player and traffic, reversing lights, window size, interface volume, "Press once to run"
+- Your car keeps its damage and its place; loading puts Kai back at the wheel
+- 13 bugs fixed, among them photos overwritten by a new game, driver heads through roofs, walking through cars and cars lifted by the flip key. Full list in [BUG_TRACKER](BUG_TRACKER.md)
+- `Scripts/test.sh`, `Scripts/build.sh` and automatic checks on GitHub
+- Automated checks: 108 to 157
+
 ## 0.2.0 - Port Halcyon
 - New district north of the city: container yards, warehouses, fish market, tank farm and silos, a 200 m quay with cranes, lighthouse and the cargo ship Blue Heron. Traffic, pedestrians, GPS, map, signals and saves all cover it
 - Chapter two, five missions: Lost Cargo, Cold Chain (repeatable), Harbour Lights, Port Portrait, Quay Sprint (repeatable)

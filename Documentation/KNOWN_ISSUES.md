@@ -8,6 +8,7 @@ Not verified
 - Audio was synthesised and played through a dummy driver; nobody has listened to the final mix in the game.
 
 Missing or simple
+- Kai can only drive; there are no passenger seats. Keys cannot be remapped in the menu. Indicators have no touch button.
 - Unreal Engine 5 was not available, so the game uses Godot. There is no Nanite, Lumen or MetaHuman equivalent.
 - Animation is procedural, not motion captured. Faces do not move when characters speak, and there is no voice acting.
 - Only the garage and the cafe can be entered as spaces. Other rooms behind windows are a shader effect.
@@ -21,4 +22,3 @@ Missing or simple
 Visual
 - Below 100% resolution scale the upscaler rounds distant window corners.
 - The first seconds after launch can stutter while shaders compile.
-- Godot prints resource-leak warnings when the game exits.
