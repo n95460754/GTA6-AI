@@ -34,6 +34,14 @@ class TrafficCar extends AnimatableBody3D:
 	var driver: Human
 	var patience := 1.0
 	var details: Node3D
+	var cab := false
+	var keep := false             # somebody needs this car: never streamed out
+	var hold := false             # stands still, passengers getting in
+	var plan: Array[Vector2i] = []
+	var goal: Array = []          # [from node, to node, metres along the lane]
+	var full_stop := 0.0          # seconds spent standing at a stop sign
+
+	func arrived() -> bool: return goal.size() > 0 and not on_curve and a == goal[0] and b == goal[1] and v < 0.5 and float(goal[2]) - s < 4.0
 
 	static func right(d: Vector3) -> Vector3: return d.cross(Vector3.UP)
 	func dir_in() -> Vector3: return (City.node_pos(b.x, b.y) - City.node_pos(a.x, a.y)).normalized()
@@ -78,7 +86,19 @@ func target_count() -> int:
 func _neighbours(n: Vector2i) -> Array[Vector2i]:
 	return City.links(n)
 
+## Gives a car somewhere to go. The way comes from Route.plan().
+func send(car: TrafficCar, way: Dictionary) -> void:
+	car.goal = way.goal
+	car.plan.assign(way.via)
+	if not car.plan.is_empty() and not car.on_curve:
+		car.c = car.plan.pop_front()
+		car.measure()
+
 func _pick_next(car: TrafficCar) -> void:
+	if not car.plan.is_empty():
+		car.c = car.plan.pop_front()
+		car.measure()
+		return
 	var o := _neighbours(car.b)
 	o.erase(car.a)
 	var straight := Vector2i(-1, -1)
@@ -87,8 +107,11 @@ func _pick_next(car: TrafficCar) -> void:
 	else: car.c = o.pick_random()
 	car.measure()
 
-func spawn(a: Vector2i, b: Vector2i, s: float, kind := "") -> TrafficCar:
+func spawn(a: Vector2i, b: Vector2i, s: float, kind := "", cab := false) -> TrafficCar:
 	var car := TrafficCar.new()
+	if kind == "" and randf() < 0.09:
+		kind = "solano"
+		cab = true
 	if kind == "":
 		var r := randf()
 		for k in KINDS:
@@ -105,6 +128,8 @@ func spawn(a: Vector2i, b: Vector2i, s: float, kind := "") -> TrafficCar:
 	car.collision_layer = 4
 	car.collision_mask = 0
 	car.vis = Vehicle.visual(kind, Color(0.08, 0.46, 0.50) if kind == "coastliner" else (Color(0.86, 0.87, 0.88) if kind == "porter" and randf() < 0.7 else Vehicle.PAINTS.pick_random()))
+	car.cab = cab
+	if cab: Cabs.dress(car.vis, car.spec)
 	car.add_child(car.vis.root)
 	car.details = car.vis.root.find_child("Details", true, false)
 	var cs := CollisionShape3D.new()
@@ -125,6 +150,8 @@ func remove(car: TrafficCar) -> void:
 	car.queue_free()
 
 func clear() -> void:
+	if is_instance_valid(Game.player): Game.player.leave_ride()
+	if Game.world.cabs: Game.world.cabs.release()
 	for c in cars.duplicate(): remove(c)
 	if is_instance_valid(Game.player) and Game.player.vehicle: Game.player.exit_vehicle(true)     # never free a car with someone in it
 	note_wear()
@@ -151,7 +178,7 @@ func _physics_process(dt: float) -> void:
 	var obs: Array = []       # [position, radius, forward speed vector]
 	var P: Node3D = Game.player if is_instance_valid(Game.player) else null
 	var pv: Vehicle = P.vehicle if P else null
-	if P and pv == null: obs.append([P.global_position, 0.75, Vector3.ZERO, null])
+	if P and pv == null and P.ride == null: obs.append([P.global_position, 0.75, Vector3.ZERO, null])
 	for v in get_tree().get_nodes_in_group("vehicle"):
 		if v is Boat: continue
 		if v.driver != null or v.linear_velocity.length() > 0.4 or City.on_road(v.global_position):
@@ -161,7 +188,7 @@ func _physics_process(dt: float) -> void:
 		var car := cars[i]
 		if (i + _frame) % 4 == 0: _sense(car, obs)
 		_advance(car, dt)
-		if pv and _will_hit(car, pv): _promote(car)
+		if pv and not car.keep and _will_hit(car, pv): _promote(car)
 	_t -= dt
 	if _t < 0.0:
 		_t = 0.25
@@ -202,10 +229,26 @@ func _sense(car: TrafficCar, obs: Array) -> void:
 					break
 			if hit: break
 			q += 1.3
-	if car.on_curve: return
+	if car.hold:
+		car.gap = 0.05
+		car.gap_v = 0.0
+		return
+	if car.goal.size() > 0 and not car.on_curve and car.a == car.goal[0] and car.b == car.goal[1]:
+		var rest: float = float(car.goal[2]) - car.s + 2.0
+		if rest < car.gap:
+			car.gap = maxf(0.05, rest)
+			car.gap_v = 0.0
+	if car.on_curve:
+		car.full_stop = 0.0
+		return
 	# signals and junction courtesy
 	var to_line: float = car.lane_len() - half - 0.4 - car.s
 	if car.b.x > 4:                  # island junctions have no lights: whoever is nearer goes first
+		if to_line > -1.0 and to_line < 30.0 and has_stop(car.a, car.b) and car.full_stop < 0.9:
+			if car.v < 0.15 and to_line < 3.5: car.full_stop += get_physics_process_delta_time() * 4.0
+			if to_line - 0.2 < car.gap:
+				car.gap = maxf(0.05, to_line)
+				car.gap_v = 0.0
 		if to_line > -1.0 and to_line < 14.0 and City.links(car.b).size() > 2:
 			for k in cars:
 				if k == car or k.b != car.b or k.a == car.a: continue
@@ -229,6 +272,9 @@ func _sense(car: TrafficCar, obs: Array) -> void:
 		if hold and to_line - 0.2 < car.gap:
 			car.gap = maxf(0.05, to_line)
 			car.gap_v = 0.0
+
+## The ring road of Lantern Key gives way to the bridge road and has stop signs there.
+static func has_stop(a: Vector2i, b: Vector2i) -> bool: return b == Vector2i(5, 0) and a.x == 5
 
 func _advance(car: TrafficCar, dt: float) -> void:
 	var v0 := car.v0 * (0.8 if Game.wet > 0.5 else 1.0)
@@ -291,7 +337,7 @@ func _population() -> void:
 		var c := cars[i]
 		var d := c.global_position.distance_to(at)
 		var seen := cam.is_position_in_frustum(c.global_position)
-		if d > FAR + 40.0 or (c.stuck > 45.0 and (not seen or d > 90.0)):
+		if not c.keep and (d > FAR + 40.0 or (c.stuck > 45.0 and (not seen or d > 90.0))):
 			if d <= FAR: stuck_removed += 1
 			remove(c)
 			continue
@@ -311,7 +357,7 @@ func _population() -> void:
 		elif c.beam and (not night or d > 70.0):
 			c.beam.queue_free()
 			c.beam = null
-		if d < 34.0 and c.driver == null and Settings.v.density >= 0.75:
+		if d < 34.0 and c.driver == null and (Settings.v.density >= 0.75 or c.keep):
 			c.driver = Human.make("ped0%d" % randi_range(1, 9))
 			c.add_child(c.driver)
 			c.driver.position = c.vis.seat + Vehicle.seat_offset(c.kind, c.driver.pelvis_rest())

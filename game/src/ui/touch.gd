@@ -5,7 +5,7 @@ const R := 38.0
 ## id: [label, x from right (or left if negative), y from bottom, foot, car]
 const DEF := {"jump": ["Jump", 92, 96, 1, 0], "run": ["Run", 184, 84, 1, 0], "use": ["Use", 104, 200, 1, 0], "enter": ["Car", 200, 176, 1, 1], "cam": ["View", 300, 60, 1, 1],
 	"gas": ["Gas", 84, 110, 0, 1], "brake": ["Brake", 178, 78, 0, 1], "hand": ["Drift", 98, 214, 0, 1], "horn": ["Horn", 290, 140, 0, 1], "flip": ["Flip", 386, 60, 0, 1],
-	"duck": ["Crouch", 386, 60, 1, 0], "photo": ["Photo", 296, 150, 1, 0], "phone": ["Phone", 60, 400, 1, 1], "pause": ["Menu", 60, 486, 1, 1]}
+	"dash": ["Sprint", 390, 150, 1, 0], "duck": ["Crouch", 386, 60, 1, 0], "photo": ["Photo", 296, 150, 1, 0], "phone": ["Phone", 60, 400, 1, 1], "pause": ["Menu", 60, 486, 1, 1]}
 var touches := {}      ## finger -> {"kind", ...}
 var stick0 := Vector2.ZERO
 var stick := Vector2.ZERO
@@ -21,6 +21,9 @@ func _ready() -> void:
 	_done = UI.button(tr("Done"), func() -> void: edit(false))
 	add_child(_done)
 	_done.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_done.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_done.offset_left = 0
+	_done.offset_right = 0
 	_done.offset_top = 30
 	_done.visible = false
 
@@ -42,6 +45,7 @@ func shown(id: String) -> bool:
 	if editing: return true
 	var P: Player = Game.player
 	if P.photo_mode: return id in ["use", "photo", "pause"]
+	if P.ride: return id in ["use", "enter", "cam", "phone", "pause"]
 	return bool(DEF[id][4 if P.vehicle else 3])
 
 func _process(_dt: float) -> void:
@@ -97,13 +101,14 @@ func _press(id: String, on: bool) -> void:
 			else: Input.action_release(id)
 		"hand": P.touch_brake = on
 		"run": if on: P.touch_run = not P.touch_run
+		"dash": P.touch_sprint = on
 	if not on: return
 	Input.vibrate_handheld(12)
 	match id:
 		"jump": P.touch_jump()
 		"use":
 			if P.photo_mode: P.take_photo()
-			elif not P.current_interact.is_empty(): P.do_interact()
+			elif P.ride or not P.current_interact.is_empty(): P.do_interact()
 		"enter": P.use_vehicle()
 		"cam": P.next_view()
 		"duck": P.set_crouch(not P.crouched)

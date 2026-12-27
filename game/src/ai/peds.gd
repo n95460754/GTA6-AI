@@ -21,6 +21,9 @@ class Ped extends AnimatableBody3D:
 	var said := 0.0
 	var label: Label3D
 	var cur := 0.0
+	var door: Array = []        # [place, facing]
+	var lane := Vector3.ZERO    # where the way to the door leaves the pavement
+	var leg := 0
 var list: Array[Ped] = []
 var enabled := true
 var max_override := -1
@@ -83,7 +86,7 @@ func _tick(p: Ped, dt: float, P: Node3D) -> void:
 		p.label.queue_free()
 		p.label = null
 	# danger: get out of the way of fast vehicles
-	if P and P.vehicle and p.state != "dodge" and p.state != "sit":
+	if P and P.vehicle and not p.state in ["dodge", "sit", "inside", "toshop", "leave"]:
 		var v: Vehicle = P.vehicle
 		var rel := p.global_position - v.global_position
 		var vel := v.linear_velocity
@@ -101,12 +104,42 @@ func _tick(p: Ped, dt: float, P: Node3D) -> void:
 	match p.state:
 		"dodge":
 			p.timer -= dt
-			_step(p, p.global_position + p.dodge * 3.0, 5.2, dt)
+			var ray := PhysicsRayQueryParameters3D.create(p.global_position + Vector3.UP, p.global_position + Vector3.UP + p.dodge * 0.55, 1)
+			if get_world_3d().direct_space_state.intersect_ray(ray).is_empty(): _step(p, p.global_position + p.dodge * 3.0, 5.2, dt)
 			if p.timer < 0.0:
 				p.state = p.get_meta("resume", "walk")
 				if p.state in ["chat", "stand"]: p.state = "walk"
 		"walk":
 			if _step(p, p.target, want, dt): _arrive(p)
+		"toshop":                      # leave the pavement and go in
+			if _step(p, p.target, p.speed * (2.0 if rainy else 1.0), dt):
+				if p.leg == 0:
+					p.leg = 1
+					p.target = p.door[0]
+				else:
+					p.state = "inside"
+					p.timer = randf_range(7.0, 22.0)
+					p.human.visible = false
+					p.set_deferred("collision_layer", 0)
+					Audio.at("door", p.global_position, -22.0, 1.3)
+		"inside":
+			p.timer -= dt
+			if p.timer < 0.0 and not (P and P.global_position.distance_to(p.global_position) < 0.9):
+				if rainy and randf() < 0.7: p.timer = randf_range(6.0, 14.0)      # waits for the rain to ease
+				else:
+					p.state = "leave"
+					p.leg = 0
+					p.cur = 0.0
+					p.target = p.lane
+					p.rotation.y = atan2(-p.door[1].x, -p.door[1].z)
+					p.human.visible = true
+					p.set_deferred("collision_layer", 8)
+					p.set_meta("bag", true)
+					Audio.at("door", p.global_position, -22.0, 1.3)
+		"leave":
+			if _step(p, p.target, p.speed, dt):
+				p.state = "walk"
+				p.target = corner_pos(p.block, p.corner, p.off)
 		"wait":
 			p.human.play("phone" if p.mood == "busy" else "idle")
 			_face(p, p.target, dt)
@@ -127,7 +160,7 @@ func _tick(p: Ped, dt: float, P: Node3D) -> void:
 		"stand": p.human.play(p.get_meta("anim", "idle"))
 		"sit": p.human.play("sit")
 	# acknowledge the player on foot
-	if P and P.vehicle == null and p.state != "dodge" and p.said < -9.0:
+	if P and P.vehicle == null and not p.state in ["dodge", "inside"] and p.said < -9.0:
 		var d := p.global_position.distance_to(P.global_position)
 		if d < 1.6:
 			_say(p, LINES[p.mood].pick_random())
@@ -162,7 +195,7 @@ func _step(p: Ped, to: Vector3, v: float, dt: float) -> bool:
 	# steer around people and the player
 	var push := Vector3.ZERO
 	for o in list:
-		if o == p: continue
+		if o == p or o.state == "inside": continue
 		var r := p.global_position - o.global_position
 		var l := r.length()
 		if l < 1.25 and l > 0.01: push += r / l * (1.25 - l) * 1.3
@@ -207,8 +240,33 @@ func _arrive(p: Ped) -> void:
 			p.target = Vector3(122 if p.ring > 0 else 12, 0.35, City.PIER_Z + randf_range(-2.4, 1.0))
 
 func _next_corner(p: Ped) -> void:
+	var from := corner_pos(p.block, p.corner, p.off)
 	p.corner = posmod(p.corner + p.ring, 4)
 	p.target = corner_pos(p.block, p.corner, p.off)
+	if randf() < (0.75 if Game.wx[1] > 0.3 else 0.22): visit(p, from)
+
+## Picks an open shop on the way to the next corner. False when there is none.
+func visit(p: Ped, from: Vector3) -> bool:
+	if Game.clock < 8.0 or Game.clock > 22.5: return false
+	var way := p.target - from
+	var L := way.length()
+	var dir := way / L
+	var found: Array = []
+	for d in Game.world.doors:
+		var rel: Vector3 = d[0] - from
+		var along := rel.dot(dir)
+		if along < 4.0 or along > L - 3.0 or absf(rel.y) > 1.0: continue
+		if (rel - dir * along).length() > 9.0 or absf(d[1].dot(dir)) > 0.3: continue
+		found.append([d, from + dir * along])
+	if found.is_empty(): return false
+	var c: Array = found.pick_random()
+	for o in list: if o != p and o.state in ["toshop", "inside", "leave"] and o.door.size() > 0 and o.door[0] == c[0][0]: return false
+	p.door = c[0]
+	p.lane = c[1]
+	p.target = c[1]
+	p.leg = 0
+	p.state = "toshop"
+	return true
 
 func _plan_cross(p: Ped) -> bool:
 	# corners: 0 = +x+z, 1 = -x+z, 2 = -x-z, 3 = +x-z
@@ -241,7 +299,7 @@ func _population() -> void:
 		var seen := cam.is_position_in_frustum(p.global_position + Vector3.UP)
 		if d > 125.0 or (d > 45.0 and not seen and (list.size() > target_count() + 4 or (rainy and p.zone in ["shore", "beach"]))): _remove(p)
 		else:
-			p.human.visible = d < 110.0
+			p.human.visible = d < 110.0 and p.state != "inside"
 			p.human.ap.active = d < 70.0 or seen
 	if list.size() >= target_count(): return
 	spawn_near(at, cam, 34.0)
@@ -344,7 +402,7 @@ func prewarm(at: Vector3) -> void:
 ## Fixed story characters.
 func npc(who: String, pos: Vector3, yaw: float, anim := "idle") -> Human:
 	if npcs.has(who) and is_instance_valid(npcs[who]): npcs[who].queue_free()
-	var h := Human.make({"iris": "ped06"}.get(who, who))
+	var h := Human.make({"iris": "ped06", "vale": "ped05"}.get(who, who))
 	add_child(h)
 	h.global_position = pos
 	h.rotation.y = yaw

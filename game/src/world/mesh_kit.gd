@@ -6,6 +6,7 @@ var props: Array = []      ## [name, Transform3D]
 var signs: Array = []      ## [text, Transform3D, height, Color, script_font]
 var solids: Array = []     ## [Transform3D, size]
 var lamps: Array = []      ## Vector3 light positions
+var doors: Array = []      ## [Vector3 in front of the door, Vector3 facing out]
 var faces := PackedVector3Array()   ## triangles of sloped surfaces that need exact collision
 var xf := Transform3D.IDENTITY
 

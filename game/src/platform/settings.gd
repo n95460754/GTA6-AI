@@ -26,7 +26,7 @@ const DEFAULTS := {
 	"vol_master": 0.9, "vol_music": 0.5, "vol_sfx": 0.9, "vol_ambient": 0.8, "vol_ui": 0.9, "window": 0,
 	"sens": 1.0, "invert_y": 0, "touch_size": 1.0, "touch_force": 0, "auto_drive_cam": 1,
 	"subtitles": 1, "text_scale": 1.0, "camera_shake": 1, "contrast_hud": 0, "toggle_run": 0,
-	"language": "", "touch_layout": {}, "high_vis": 0,
+	"language": "", "touch_layout": {}, "high_vis": 0, "binds": {},
 }
 var v: Dictionary = DEFAULTS.duplicate(true)      # deep: values inside a constant are read-only
 var gpu := ""
@@ -76,6 +76,8 @@ func load_cfg() -> void:
 				v[k] = type_convert(x, typeof(DEFAULTS[k]))
 			elif typeof(x) == typeof(DEFAULTS[k]):
 				v[k] = x.duplicate(true) if x is Dictionary else x
+	_clean_binds()
+	apply_binds()
 	if int(v.preset) < 0:
 		set_preset(recommended)
 
@@ -160,34 +162,84 @@ func _load_language() -> void:
 		TranslationServer.add_translation(t)
 	TranslationServer.set_locale("bg" if loc == "bg" else "en")
 
+## Default keys and gamepad buttons. Any of them can be changed in Settings, Controls.
+const KEYS := {
+	"fwd": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT],
+	"jump": [KEY_SPACE], "run": [KEY_SHIFT], "sprint": [KEY_Q], "interact": [KEY_E], "vehicle": [KEY_F], "phone": [KEY_TAB, KEY_P],
+	"camera": [KEY_V], "horn": [KEY_H], "lights": [KEY_L], "pause": [KEY_ESCAPE], "map": [KEY_M], "reset_car": [KEY_R], "photo": [KEY_C],
+	"crouch": [KEY_CTRL, KEY_X], "signal_l": [KEY_COMMA], "signal_r": [KEY_PERIOD],
+}
+const PADS := {
+	"jump": JOY_BUTTON_A, "run": JOY_BUTTON_LEFT_STICK, "sprint": JOY_BUTTON_LEFT_SHOULDER, "interact": JOY_BUTTON_X, "vehicle": JOY_BUTTON_Y, "phone": JOY_BUTTON_DPAD_UP,
+	"camera": JOY_BUTTON_BACK, "horn": JOY_BUTTON_RIGHT_STICK, "lights": JOY_BUTTON_DPAD_DOWN, "pause": JOY_BUTTON_START, "map": JOY_BUTTON_DPAD_RIGHT,
+	"reset_car": JOY_BUTTON_DPAD_LEFT, "photo": JOY_BUTTON_RIGHT_SHOULDER, "crouch": JOY_BUTTON_B, "signal_l": JOY_BUTTON_LEFT_SHOULDER, "signal_r": JOY_BUTTON_RIGHT_SHOULDER,
+}
+const PAD_NAMES := {JOY_BUTTON_A: "A", JOY_BUTTON_B: "B", JOY_BUTTON_X: "X", JOY_BUTTON_Y: "Y", JOY_BUTTON_BACK: "Back", JOY_BUTTON_START: "Start", JOY_BUTTON_LEFT_STICK: "L3", JOY_BUTTON_RIGHT_STICK: "R3",
+	JOY_BUTTON_LEFT_SHOULDER: "LB", JOY_BUTTON_RIGHT_SHOULDER: "RB", JOY_BUTTON_DPAD_UP: "▲", JOY_BUTTON_DPAD_DOWN: "▼", JOY_BUTTON_DPAD_LEFT: "◄", JOY_BUTTON_DPAD_RIGHT: "►"}
+const ON_FOOT := ["run", "sprint", "crouch", "photo", "interact"]
+const IN_CAR := ["horn", "lights", "reset_car", "signal_l", "signal_r"]
+
 func _setup_input() -> void:
-	var K := {
-		"fwd": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT],
-		"jump": [KEY_SPACE], "run": [KEY_SHIFT], "interact": [KEY_E], "vehicle": [KEY_F], "phone": [KEY_TAB, KEY_P],
-		"camera": [KEY_V], "horn": [KEY_H], "lights": [KEY_L], "pause": [KEY_ESCAPE], "map": [KEY_M], "reset_car": [KEY_R], "photo": [KEY_C],
-		"crouch": [KEY_CTRL, KEY_X], "signal_l": [KEY_COMMA], "signal_r": [KEY_PERIOD],
-	}
-	var J := {
-		"jump": JOY_BUTTON_A, "run": JOY_BUTTON_LEFT_STICK, "interact": JOY_BUTTON_X, "vehicle": JOY_BUTTON_Y, "phone": JOY_BUTTON_DPAD_UP,
-		"camera": JOY_BUTTON_BACK, "horn": JOY_BUTTON_RIGHT_STICK, "lights": JOY_BUTTON_DPAD_DOWN, "pause": JOY_BUTTON_START, "map": JOY_BUTTON_DPAD_RIGHT,
-		"reset_car": JOY_BUTTON_DPAD_LEFT, "photo": JOY_BUTTON_RIGHT_SHOULDER, "crouch": JOY_BUTTON_B, "signal_l": JOY_BUTTON_LEFT_SHOULDER, "signal_r": JOY_BUTTON_RIGHT_SHOULDER,
-	}
 	var X := {"fwd": [JOY_AXIS_LEFT_Y, -1.0], "back": [JOY_AXIS_LEFT_Y, 1.0], "left": [JOY_AXIS_LEFT_X, -1.0], "right": [JOY_AXIS_LEFT_X, 1.0],
 		"look_l": [JOY_AXIS_RIGHT_X, -1.0], "look_r": [JOY_AXIS_RIGHT_X, 1.0], "look_u": [JOY_AXIS_RIGHT_Y, -1.0], "look_d": [JOY_AXIS_RIGHT_Y, 1.0],
 		"gas": [JOY_AXIS_TRIGGER_RIGHT, 1.0], "brake": [JOY_AXIS_TRIGGER_LEFT, 1.0]}
-	for a in K.keys() + X.keys():
+	for a in KEYS.keys() + X.keys():
 		if not InputMap.has_action(a): InputMap.add_action(a, 0.15)
-	for a in K:
-		for k in K[a]:
-			var e := InputEventKey.new()
-			e.physical_keycode = k
-			InputMap.action_add_event(a, e)
-	for a in J:
-		var e := InputEventJoypadButton.new()
-		e.button_index = J[a]
-		InputMap.action_add_event(a, e)
 	for a in X:
 		var e := InputEventJoypadMotion.new()
 		e.axis = X[a][0]
 		e.axis_value = X[a][1]
 		InputMap.action_add_event(a, e)
+	apply_binds()
+
+## The keys in use for an action, first one shown in prompts.
+func keys_of(a: String) -> Array: return [int(v.binds[a])] if v.binds.has(a) else KEYS[a]
+func pad_of(a: String) -> int: return int(v.binds["pad/" + a]) if v.binds.has("pad/" + a) else int(PADS.get(a, -1))
+
+func apply_binds() -> void:
+	for a in KEYS:
+		for e in InputMap.action_get_events(a):
+			if e is InputEventKey or e is InputEventJoypadButton: InputMap.action_erase_event(a, e)
+		for k in keys_of(a):
+			var e := InputEventKey.new()
+			e.physical_keycode = k
+			InputMap.action_add_event(a, e)
+		if pad_of(a) >= 0:
+			var e := InputEventJoypadButton.new()
+			e.button_index = pad_of(a)
+			InputMap.action_add_event(a, e)
+
+## Gives an action a new key or button. Whoever had it before gets the old one, so nothing is left without a control.
+func bind(a: String, code: int, pad := false) -> bool:
+	if a == "pause" and not pad or not KEYS.has(a) or (pad and not PADS.has(a)): return false
+	if not pad and code == KEY_ESCAPE: return false
+	var old: int = pad_of(a) if pad else int(keys_of(a)[0])
+	for b in KEYS:
+		if b == a or (pad and not PADS.has(b)): continue
+		if (a in ON_FOOT and b in IN_CAR) or (a in IN_CAR and b in ON_FOOT): continue      # never used at the same time
+		if (pad and pad_of(b) == code) or (not pad and code in keys_of(b)):
+			if not pad and keys_of(b).size() > 1 and keys_of(b)[0] != code: v.binds[b] = keys_of(b)[0]
+			else: v.binds[("pad/" if pad else "") + b] = old
+	v.binds[("pad/" if pad else "") + a] = code
+	apply_binds()
+	save_cfg()
+	changed.emit()
+	return true
+
+func reset_binds() -> void:
+	v.binds = {}
+	apply_binds()
+	save_cfg()
+	changed.emit()
+
+func _clean_binds() -> void:
+	for k: Variant in v.binds.keys():
+		var a := String(k).trim_prefix("pad/")
+		if not k is String or not KEYS.has(a) or not typeof(v.binds[k]) in [TYPE_INT, TYPE_FLOAT] or a == "pause" and k == a: v.binds.erase(k)
+
+func key_name(a: String) -> String:
+	var k: int = keys_of(a)[0]
+	var shown := DisplayServer.keyboard_get_keycode_from_physical(k) if DisplayServer.get_name() != "headless" and not is_mobile else k
+	return OS.get_keycode_string(shown if shown != 0 else k)
+
+func pad_name(a: String) -> String: return PAD_NAMES.get(pad_of(a), str(pad_of(a)) if pad_of(a) >= 0 else "–")

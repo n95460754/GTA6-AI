@@ -507,6 +507,27 @@ static func lean(kind: String) -> float: return 0.30 if kind == "vireo" else 0.0
 
 func recline() -> float: return lean(id)
 
+## The front passenger seat mirrors the driver seat.
+static func beside_driver(s: Vector3) -> Vector3: return Vector3(-s.x, s.y, s.z)
+
+var passenger: Human
+func can_carry() -> bool: return passenger == null and id != "coastliner"
+
+## Puts somebody into the front passenger seat.
+func take_passenger(h: Human) -> void:
+	passenger = h
+	h.reparent(self, false)
+	h.position = beside_driver(seat.position) + seat_offset(id, h.pelvis_rest())
+	h.rotation = Vector3(lean(id), 0, 0)
+	h.play("ride", 1.0, 0.0)
+
+func let_out(to: Node3D, at: Vector3) -> Human:
+	var h := passenger
+	passenger = null
+	h.reparent(to, false)
+	h.global_transform = Transform3D(Basis(Vector3.UP, global_rotation.y), at)
+	return h
+
 func driver_offset(pelvis: float) -> Vector3: return seat_offset(id, pelvis)
 
 ## Keeps the hips on the seat after the body is tilted around its feet.

@@ -76,10 +76,28 @@ static func _prepare(t: Node) -> void:
 
 func play(a: String, speed := 1.0, blend := 0.22) -> void:
 	if ap == null: return
+	if a == "ride": a = _ride_pose()
 	if a != current:
 		current = a
 		ap.play(a, blend)
 	ap.speed_scale = speed
+
+## Passenger pose: the legs of the driver, hands resting in the lap instead of on a wheel. Built once per character.
+func _ride_pose() -> String:
+	if ap.has_animation("ride"): return "ride"
+	if not (ap.has_animation("drive") and ap.has_animation("sit")): return "drive"
+	var a: Animation = ap.get_animation("drive").duplicate(true)
+	var s := ap.get_animation("sit")
+	for i in a.get_track_count():
+		var p := String(a.track_get_path(i)).to_lower()
+		var arm := false
+		for w in ["arm", "hand", "clav", "shoulder", "finger", "thumb", "index", "middle", "ring", "pinky"]: arm = arm or w in p.get_slice(":", 1)
+		var j := s.find_track(a.track_get_path(i), a.track_get_type(i))
+		if not arm or j < 0 or s.track_get_key_count(j) == 0: continue
+		var v: Variant = s.track_get_key_value(j, 0)
+		for q in a.track_get_key_count(i): a.track_set_key_value(i, q, v)
+	ap.get_animation_library("").add_animation("ride", a)
+	return "ride"
 
 ## Chooses idle / walk / run and matches foot speed to ground speed.
 func locomote(v: float) -> void:

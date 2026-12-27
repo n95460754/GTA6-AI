@@ -302,6 +302,7 @@ static func storefront(k: MeshKit, o: Vector3, r: Vector3, w: float, h: float, c
 	# door leaf
 	var dx := floorf(bays * 0.5) * w / bays
 	k.box("metal_dark", o + r * (dx + w / bays * 0.5) + U * 1.2 + n * 0.02, _abs(r) * 0.05 + _abs(n) * 0.10 + U * 2.4, Color(0.12, 0.12, 0.13))
+	k.doors.append([k.xf * (o + r * (dx + w / bays * 0.25) + n * 0.12), (k.xf.basis * n).normalized()])
 	# awning
 	var stripes := maxi(4, int(w / 0.55))
 	for q in stripes:

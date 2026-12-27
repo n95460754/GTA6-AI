@@ -95,6 +95,9 @@ func build() -> void:
 	harbour = preload("res://src/ai/harbour.gd").new()
 	harbour.name = "Harbour"
 	add_child(harbour)
+	cabs = Cabs.new()
+	cabs.name = "Cabs"
+	add_child(cabs)
 	missions = Missions.new()
 	missions.name = "Missions"
 	add_child(missions)
@@ -151,6 +154,7 @@ func _commit(k: MeshKit, collide: bool) -> Node3D:
 			n.add_child(oc)
 	for s in k.signs: n.add_child(_sign(s))
 	lamps.append_array(PackedVector3Array(k.lamps))
+	doors.append_array(k.doors)
 	if not k.props.is_empty():
 		var c := Vector3.ZERO
 		for p in k.props: c += p[1].origin
@@ -619,7 +623,8 @@ func _poi() -> void:
 	add_interact(City.BOUTIQUE + Vector3(2.2, 0, 0), 2.8, "Shop at Threadline", func() -> void: Game.hud.open_shop("clothes"), func() -> bool: return Game.clock > 9.0 and Game.clock < 22.0)
 	add_interact(City.GARAGE + Vector3(-4, 0, 6), 4.5, "Rex's Garage", func() -> void: Game.hud.open_shop("garage"), func() -> bool: return not (missions and missions.uses("rex")))
 	add_interact(Vector3(98, 0.35, City.PIER_Z + 0.9), 2.6, "Rest until sunset", func() -> void:
-		Game.clock = 19.05 if Game.clock < 19.0 else 18.95
+		if Game.clock > 18.99: Game.day += 1          # the sun is already gone: wait for the next evening
+		Game.clock = 19.05
 		Game.hud.fade_through()
 		Game.toast.emit("Golden hour"))
 	add_interact(Port.OFFICE + Vector3(8.4, 0, 7.5), 2.2, "Rest until nightfall", func() -> void:
@@ -631,6 +636,35 @@ func _poi() -> void:
 		var out := signf(d.b - d.a)
 		add_interact(Vector3(d.b + out * 0.8, -1.2, d.z), 3.6, "Climb the ladder", func() -> void: Game.player.teleport(Vector3(d.b - out * 1.4, Key.DOCK_Y + 0.05, d.z), PI / 2 * out), func() -> bool: return Game.player.swimming)
 	for z in Port.LADDERS: add_interact(Vector3(Port.QUAY_X + 0.8, -0.9, z), 3.0, "Climb the ladder", func() -> void: Game.player.teleport(Vector3(Port.QUAY_X - 2.6, 0.2, z), PI / 2), func() -> bool: return Game.player.swimming)
+	# stop signs where the ring road of Lantern Key meets the bridge road
+	for from in [1, 4]:
+		var d: Vector3 = (Key.NODES[0] - Key.NODES[from]).normalized()
+		var at: Vector3 = Key.NODES[0] - d * 12.6 + d.cross(Vector3.UP) * 7.9 + Vector3.UP * 0.15
+		var k := MeshKit.new()
+		k.box("metal_dark", at + Vector3.UP * 1.2, Vector3(0.07, 2.4, 0.07), Color(0.5, 0.5, 0.52))
+		k.solid(at + Vector3.UP * 1.2, Vector3(0.1, 2.4, 0.1))
+		var n := _commit(k, true)
+		for layer in [[0.40, Color(0.92, 0.92, 0.90), 0.0], [0.36, Color(0.72, 0.03, 0.04), 0.006]]:
+			var mi := MeshInstance3D.new()
+			var c := CylinderMesh.new()
+			c.radial_segments = 8
+			c.rings = 1
+			c.top_radius = layer[0]; c.bottom_radius = layer[0]; c.height = 0.02
+			var m := StandardMaterial3D.new()
+			m.albedo_color = layer[1]
+			m.roughness = 0.4
+			c.material = m
+			mi.mesh = c
+			mi.transform = Transform3D(Basis(Vector3.UP, atan2(-d.x, -d.z)) * Basis(Vector3.RIGHT, PI / 2) * Basis(Vector3.UP, PI / 8), at + Vector3.UP * 2.35 - d * (0.05 + layer[2]))
+			n.add_child(mi)
+		var t := Label3D.new()
+		t.text = "STOP"
+		t.font_size = 96
+		t.pixel_size = 0.0026
+		t.outline_size = 0
+		t.position = at + Vector3.UP * 2.35 - d * 0.075
+		t.rotation.y = atan2(-d.x, -d.z)
+		n.add_child(t)
 	# harbour beacons and the lighthouse lamp
 	for p in Port.BEACONS:
 		var k := MeshKit.new()
@@ -679,6 +713,8 @@ func _poi() -> void:
 		ship_lights.append(l)
 	port_state(false)
 var ship: Node3D
+var cabs: Cabs
+var doors: Array = []        ## shop doors people can use, see MeshKit.doors
 var beacons: Array = []
 var beam: SpotLight3D
 var ship_lights: Array[OmniLight3D] = []

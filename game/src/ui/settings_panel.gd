@@ -49,13 +49,56 @@ func _fill() -> void:
 		if Settings.touch_ui() and Game.hud:
 			body.add_child(UI.button(tr("Arrange touch buttons"), func() -> void: Game.hud.edit_touch()))
 		body.add_child(UI.label(tr("Keyboard and gamepad"), 15, UI.SUN, "Inter_700"))
-		for k in [["W A S D", "Move / drive"], ["Shift", "Run"], ["Space", "Jump / handbrake"], ["Ctrl  X", "Crouch"], [",  .", "Indicators"], ["E", "Interact"], ["F", "Enter or leave a vehicle"], ["Tab", "Phone"], ["M", "Map"], ["C", "Camera"], ["V", "Change view"], ["H  L  R", "Horn, lights, flip car"], ["Esc", "Pause"]]:
-			var h := UI.hbox()
-			var a := UI.label(k[0], 14, UI.SAND, "Inter_700")
-			a.custom_minimum_size.x = 130
-			h.add_child(a)
-			h.add_child(UI.label(tr(k[1]), 14, UI.MUTE))
-			body.add_child(h)
+		for a in ACTIONS: _bind_row(a[0], a[1])
+		body.add_child(UI.button(tr("Restore default controls"), func() -> void:
+			Settings.reset_binds()
+			_fill.call_deferred()))
+
+const ACTIONS := [["fwd", "Forward / gas"], ["back", "Back / brake"], ["left", "Left"], ["right", "Right"], ["run", "Run"], ["sprint", "Sprint"], ["jump", "Jump, climb / handbrake"], ["crouch", "Crouch"], ["interact", "Interact"],
+	["vehicle", "Enter or leave a vehicle"], ["phone", "Phone"], ["map", "Map"], ["photo", "Camera"], ["camera", "Change view"], ["horn", "Horn"], ["lights", "Lights"], ["reset_car", "Flip the car"], ["signal_l", "Left indicator"], ["signal_r", "Right indicator"]]
+var _wait: Array = []            ## [action, for gamepad, button] while a new key is awaited
+
+func _bind_row(a: String, title: String) -> void:
+	var h := UI.hbox(8)
+	var l := UI.label(tr(title), 15)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(l)
+	for pad: bool in [false, true]:
+		if pad and not Settings.PADS.has(a):
+			var none := UI.label(tr("Stick"), 14, UI.MUTE)
+			none.custom_minimum_size.x = 130
+			none.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			h.add_child(none)
+			continue
+		var b := UI.button(Settings.pad_name(a) if pad else Settings.key_name(a), func() -> void: pass, 130)
+		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.set_meta("bind", [a, pad])
+		b.pressed.connect(func() -> void:
+			if not _wait.is_empty(): _done_waiting()
+			_wait = [a, pad, b]
+			b.text = tr("Press a button") if pad else tr("Press a key"))
+		h.add_child(b)
+	body.add_child(h)
+
+func _done_waiting() -> void:
+	var b: Button = _wait[2]
+	if is_instance_valid(b): b.text = Settings.pad_name(_wait[0]) if _wait[1] else Settings.key_name(_wait[0])
+	_wait = []
+
+func _input(e: InputEvent) -> void:
+	if _wait.is_empty() or not is_visible_in_tree(): return
+	var key := e as InputEventKey
+	var btn := e as InputEventJoypadButton
+	if not (key and key.pressed and not key.echo) and not (btn and btn.pressed): return
+	get_viewport().set_input_as_handled()
+	if key and key.physical_keycode == KEY_ESCAPE:
+		_done_waiting()
+		return
+	if (key != null) == bool(_wait[1]): return              # waiting for the other kind of device
+	Settings.bind(_wait[0], btn.button_index if btn else key.physical_keycode, btn != null)
+	_wait = []
+	Audio.ui("ui_ok", -10)
+	_fill.call_deferred()
 
 func _row(key: String, title: String, opt: Array) -> void:
 	var h := UI.hbox(12)
