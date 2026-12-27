@@ -1,0 +1,42 @@
+name: checks
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GODOT_VERSION: 4.8-stable
+    steps:
+      - uses: actions/checkout@v4
+      - name: No secrets or signing keys in the repository
+        run: |
+          if git ls-files | grep -iE '(^|/)\.env($|\.)|\.(pem|key|p12|pfx|jks|keystore)$|service-account\.json$' | grep -v '\.env\.example$'; then
+            echo "Remove the files above"; exit 1
+          fi
+          if git grep -nIE 'BEGIN [A-Z ]*PRIVATE KEY|ghp_[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{16}' -- ':!.github'; then exit 1; fi
+      - name: Install Godot
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}"
+          zip="Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          curl -fsSLO "$base/$zip"
+          curl -fsSLO "$base/SHA512-SUMS.txt"
+          grep " $zip\$" SHA512-SUMS.txt | sha512sum -c -
+          unzip -q "$zip" -d "$RUNNER_TEMP"
+          echo "GODOT=$RUNNER_TEMP/Godot_v${GODOT_VERSION}_linux.x86_64" >> "$GITHUB_ENV"
+          rm "$zip" SHA512-SUMS.txt
+      - name: Import and compile
+        run: bash -c 'source Scripts/lib.sh; need_godot; import_assets'
+      - name: Tests a, b, c
+        run: SKIP_IMPORT=1 Scripts/test.sh a b c
+      - name: Tests d, e, stress
+        run: SKIP_IMPORT=1 Scripts/test.sh d e stress
+      - name: Bulgarian translation
+        run: python3 Scripts/i18n_check.py

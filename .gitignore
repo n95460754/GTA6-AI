@@ -3,3 +3,18 @@ Build/
 *.apk
 *.keystore
 __pycache__/
+
+# secrets and signing keys
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+service-account.json
+
+# system files
+.DS_Store
+Thumbs.db
