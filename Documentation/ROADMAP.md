@@ -7,7 +7,8 @@
 - [ ] 5. Play on real hardware: GPU frame rate, Windows, macOS and an Android phone; fix what appears
 - [ ] 6. Quality pass: motion-captured animation, facial animation, denser street detail, more building types, building interiors
 - [x] 7. Story chapter 2 and more side activities
-- [ ] 7b. Story chapter 3, voice
+- [x] 7b. Story chapter 3 with a decision, taxis, passengers (0.5.0)
+- [ ] 7c. Voice
 - [x] 8. New district: Port Halcyon
 - [x] 8b. Boats that can be driven, a bridge and the island Lantern Key (0.4.0)
 - [ ] 8c. Wetlands and more islands

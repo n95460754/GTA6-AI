@@ -1,6 +1,6 @@
 # Bug tracker
 Severity: **A** loses data or blocks play, **B** clearly wrong in normal play, **C** small.
-Fixed bugs were reproduced before the fix. The check named in the last column is in `game/tests/run_tests.gd`, group `e`.
+Fixed bugs were reproduced before the fix. The check named in the last column is in `game/tests/run_tests.gd`, groups `e` (to 19) and `h`, `i` (from 20).
 
 | # | Sev. | Problem | Where | Cause | Fix | Status, check |
 |---|---|---|---|---|---|---|
@@ -23,3 +23,11 @@ Fixed bugs were reproduced before the fix. The check named in the last column is
 | 17 | A | Very rare crash at start-up (seen once in about 1,300 starts) | `world.gd` `build` | Godot 4.8 race when a script line first runs on several threads, engine issue 124010 | the city is generated on one worker thread | fixed by removing the cause; too rare to prove by repetition |
 | 18 | B | A boat boarded far from the camera did not move | `boat.gd` | resting state not lifted for a driver | lifted when somebody takes the wheel | fixed before release, "the Barnacle sails under the bridge" |
 | 19 | C | Every boat leaked an audio player | `boat.gd` | inherited node never added | reused for the sound of water | fixed before release, "boats leave nothing behind" |
+| 20 | A | Loading a save of the same mission during a conversation: the old conversation kept running and used deleted characters | `missions.gd` `_talk`, `_arrival` | only the mission name was compared | every start, end and load gets a new number | fixed, "loading during a conversation starts it afresh" |
+| 21 | B | Prompts such as "[E] Talk" were cut off at the left edge, since 0.1.0; the mission result and the touch "Done" button had the same fault | `hud.gd`, `touch.gd` | anchors were set without resetting the offsets | offsets set to 0 | fixed, "sit in the middle of the screen" |
+| 22 | B | Resting until sunset at 22:00 turned the clock back 3 hours | `world.gd` | fixed hour without a day change | the next evening | fixed, "moves time forward" |
+| 23 | B | Getting out beside a thin wall put Kai behind it | `player.gd` | only the free space was checked, not the way there | a ray from the car to the spot | fixed, "keeps Kai on this side of it" |
+| 24 | C | People jumping aside could enter a wall | `peds.gd` | no check ahead | a ray ahead while jumping | fixed, 80 people at 40 blocks |
+| 25 | B | Two photos within 0.6 s could finish two goals | `missions.gd` `_on_photo` | step not compared after the pause | compared | fixed, by reading |
+| 26 | B | Only one repeatable job per person could ever be offered | `missions.gd` `_offer` | the last one in the list won | the one done least often | fixed before release, "jobs take turns" |
+| 27 | C | "1 resource still in use at exit", seen once in a benchmark on an overloaded machine; three later runs were clean | probably the audio thread, see 11 | not proven | none | open |

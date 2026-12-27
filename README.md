@@ -11,11 +11,12 @@ An original open-world game set in the fictional city of Vice Coast. Built with 
 | ![Port Halcyon](Documentation/screenshots/port.jpg) | ![Blue Heron](Documentation/screenshots/ship.jpg) |
 | ![Boat in Halcyon Bay](Documentation/screenshots/boat.jpg) | ![Lantern Bridge](Documentation/screenshots/bridge.jpg) |
 | ![Lantern Key at night](Documentation/screenshots/lantern_key.jpg) | ![Boat dock](Documentation/screenshots/boat_dock.jpg) |
+| ![In a taxi](Documentation/screenshots/taxi.jpg) | ![Lucian Vale](Documentation/screenshots/vale.jpg) |
 | ![Crouching](Documentation/screenshots/crouch.jpg) | ![Indicators](Documentation/screenshots/indicators.jpg) |
 
 These are unedited frames from the game.
 
-**Status: playable slice (0.4.0).** It has a small city of five districts, a bridge to the island Lantern Key, eleven missions, five vehicle types, two boats and living streets. It is not a finished AAA game; see [known issues](Documentation/KNOWN_ISSUES.md).
+**Status: playable slice (0.5.0).** It has a small city of five districts, a bridge to the island Lantern Key, fifteen missions in three chapters, taxis, five vehicle types, two boats and living streets. It is not a finished AAA game; see [known issues](Documentation/KNOWN_ISSUES.md).
 
 ## Play
 Install Godot 4.8, then:
@@ -33,7 +34,8 @@ To make a standalone build, see [BUILDING](Documentation/BUILDING.md).
 | Move / drive | WASD or arrows | left stick, triggers |
 | Look | mouse | right stick |
 | Run | Shift | left stick click |
-| Jump / handbrake | Space | A |
+| Sprint (uses stamina) | Q | left shoulder |
+| Jump, climb / handbrake | Space | A |
 | Crouch | Ctrl or X | B |
 | Interact | E | X |
 | Enter / leave a vehicle | F | Y |
@@ -45,12 +47,18 @@ To make a standalone build, see [BUILDING](Documentation/BUILDING.md).
 | Indicators | , and . | shoulder buttons |
 | Pause | Esc | Start |
 
+Keys and gamepad buttons can be changed in **Settings > Controls**, and prompts on screen follow the change.
+
+**Taxi:** call one with the Taxi app on the phone or walk up to a yellow cab that is standing still, press the vehicle key and pick a place. During the ride the interact key skips to the end and the vehicle key asks the driver to stop.
+
+**Climbing:** walk up to a ledge or fence up to 2 m high and jump.
+
 Boats lie at the docks on the beach and on Lantern Key. They use the driving controls: brake is reverse, handbrake tightens a turn. Leave a boat anywhere, it stays there.
 
 Touch screens get an on-screen joystick and buttons that can be moved.
 
 ## На български
-Играта има български интерфейс: **Settings > Display > Language**. Започни с Надя в кафенето Sol & Salt. Лодките са на кея на плажа, близо до кафенето: качваш се с **F**.
+Играта има български интерфейс: **Settings > Display > Language**. Започни с Надя в кафенето Sol & Salt. Лодките са на кея на плажа, близо до кафенето: качваш се с **F**. Такси се вика от телефона, спринтът е на **Q**, а клавишите се сменят от **Настройки > Управление**.
 
 ## Documentation
 [Architecture](Documentation/ARCHITECTURE.md) ·

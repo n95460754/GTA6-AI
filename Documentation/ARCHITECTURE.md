@@ -21,6 +21,8 @@ World axes: +X west (ocean, sunset), +Z north, 1 unit = 1 m. Characters and vehi
 | Missions | `src/missions/missions.gd`, `data/missions.json` | data-driven objectives, dialogue, rewards |
 | UI | `src/ui/*` | menu, HUD, phone, map, shop, settings, touch layout |
 | Audio | `src/audio/audio.gd` (autoload `Audio`) | buses, music, ambience, one-shots |
+| Taxis | `src/ai/cabs.gd` | ordering, waiting, riding, fares |
+| Route search | `src/ai/route.gd` | shortest way over directed road pieces for cars with a destination |
 
 ## Adding a mission
 Add an entry to `game/data/missions.json` with `title`, `desc`, `objectives`, `optional` and `reward`.

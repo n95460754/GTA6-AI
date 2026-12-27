@@ -1,4 +1,16 @@
 # Changelog
+## 0.5.0 - High Water
+- New: chapter three, Paper Tide, The Wrong Box and High Water, with an antagonist, Lucian Vale, and a decision with two endings that differ in the way there, the pay, later phone calls and taxi prices
+- New: taxis. Call one by phone or board one in traffic; it drives by road to nine places, your waypoint or the mission marker. The ride can be skipped or stopped early
+- New: Fares, Please, a repeatable taxi job in your own car. Passengers use the front seat, also in the story
+- New: sprint with stamina, climbing up to 2 m and vaulting over fences
+- New: keys and gamepad buttons can be changed, and the prompts follow
+- New: people go into shops and come out again; more of them when it rains, none at night. Cars make a full stop at the two new stop signs on Lantern Key
+- New: finished stories can be played again from the phone for a quarter of the pay. Repeatable jobs of one person take turns
+- Fixed: every "press E" prompt was cut off at the left edge of the screen, in all earlier versions
+- Fixed: loading during a conversation, resting late in the evening, getting out next to a wall, people jumping into walls, two quick photos counting twice. Details in [BUG_TRACKER](BUG_TRACKER.md)
+- Saves from 0.4.0 load. Automated checks: 200 to 299
+
 ## 0.4.0 - Lantern Key
 - New: two boats to drive, the fast Skimmer and the heavy Barnacle. They float on the same waves you see, plane, bank, leave a wake, take damage, can be boarded from a dock or from the water and stay where you leave them
 - New: Lantern Bridge, 436 m long with two 50 m pylons, footways and strings of lanterns; boats pass below, traffic and pedestrians cross above

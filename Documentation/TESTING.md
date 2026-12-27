@@ -15,6 +15,9 @@ One set by hand: `godot --headless --fixed-fps 60 --path game res://tests/run_te
 | e | regressions from the 0.3.0 audit, crouch, views, indicators, car rescue and persistence, traffic signals | 49 passed, 0 failed |
 | f | bridge and island: solid ground, GPS, place names, a real drive across, traffic, pedestrians | 11 passed, 0 failed |
 | g | boats: mooring, storm, boarding, handling, swimming, saves, rescue, sea limits, both boat missions really sailed | 31 passed, 0 failed |
+| h | faults from the 0.5.0 audit: conversations and loading, resting, getting out at walls, centred prompts, people and walls | 10 passed, 0 failed |
+| i | sprint, climbing, key changes, passenger seat, taxi rides, stop signs, shop visits | 46 passed, 0 failed |
+| j | taxi job, chapter three with both endings, saves on the way, replay | 43 passed, 0 failed |
 | stress | cars thrown by physics, now with the bridge and island, seeds 1, 2 and 3 | 0 thrown |
 
 ## Screenshots

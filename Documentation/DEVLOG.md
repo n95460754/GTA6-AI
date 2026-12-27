@@ -42,3 +42,6 @@
 - A look at the exit log showed that every boat leaked an audio player inherited from the car. Fixed, with a permanent check.
 - Rough race times came from a scripted helm: 54 s. Gold is set at 65 s, silver at 82 s. A person should still try them.
 - One test run out of many crashed while the city was being generated. About 1,200 repeated starts did not show it again, but the crash log named the exact line, and it matches a confirmed Godot bug: a script line that runs for the first time on two threads at once can jump to a half-written address. Generating on a single worker thread removes the cause. Earlier versions of the game have the same risk.
+
+## 0.5.0
+Tests were written before the fixes, and three of four suspicions proved right. The fourth, people in walls, passed at first by luck: a later change of random numbers exposed it. The cut-off prompt was found only by looking at a screenshot; no script had asked where a text is. Traffic had no idea of a destination, so taxis got a route search over directed road pieces, because a car cannot turn round in a street.

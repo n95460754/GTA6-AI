@@ -1,4 +1,4 @@
-# Performance report, version 0.4.0
+# Performance report, version 0.5.0
 **No graphics card was available. These numbers do not predict the frame rate on a real computer or phone.**
 
 Machine: Intel Xeon 2.10 GHz, 4 threads, Linux container, no GPU. Measured 27 December 2026.
@@ -8,19 +8,19 @@ Source version, no drawing (`--headless --fixed-fps 60 -- --benchmark secs=3`): 
 
 | Place | Average ms per frame | Cars | People | Memory MB |
 |---|---|---|---|---|
-| Ocean Parade | 2.21 | 9 | 14 | 362 |
-| Halcyon Beach | 1.98 | 9 | 10 | 362 |
-| Flamingo Avenue, night | 1.73 | 5 | 8 | 362 |
-| Downtown | 1.88 | 9 | 10 | 365 |
-| Port Halcyon | 1.78 | 9 | 10 | 364 |
-| Lantern Bridge | 1.93 | 9 | 10 | 365 |
-| Lantern Key | 1.86 | 9 | 10 | 367 |
-| Ocean Parade, storm | 1.68 | 6 | 2 | 367 |
+| Ocean Parade | 1.90 | 9 | 11 | 364 |
+| Halcyon Beach | 1.86 | 9 | 10 | 364 |
+| Flamingo Avenue, night | 1.61 | 6 | 8 | 364 |
+| Downtown | 1.83 | 9 | 10 | 367 |
+| Port Halcyon | 1.87 | 9 | 10 | 367 |
+| Lantern Bridge | 2.11 | 9 | 10 | 367 |
+| Lantern Key | 2.21 | 9 | 10 | 369 |
+| Ocean Parade, storm | 1.99 | 6 | 2 | 369 |
 
-Game logic takes about an eighth of the budget at the Very Low density. The graphics card, not the scripts, will most likely set the frame rate.
+Two stress tests ran at the same time, so small differences from 0.4.0 mean nothing. Game logic takes about an eighth of the budget at the Very Low density. The graphics card, not the scripts, will most likely set the frame rate.
 
 ## Drawing on the processor
-Exported Linux build, 1280x720, preset Very Low (55% render scale), Forward+, Vulkan through llvmpipe, 3 s per place.
+Measured with 0.4.0 and not repeated. Exported Linux build, 1280x720, preset Very Low (55% render scale), Forward+, Vulkan through llvmpipe, 3 s per place.
 
 | Place | Average ms | FPS | 1% low FPS | Draw calls | Primitives | Video MB |
 |---|---|---|---|---|---|---|
