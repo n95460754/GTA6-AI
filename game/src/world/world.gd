@@ -62,7 +62,7 @@ func build() -> void:
 	for q in 14:
 		var l := OmniLight3D.new()
 		l.light_color = Color(1.0, 0.77, 0.50)
-		l.omni_range = 17.0
+		l.omni_range = 19.0
 		l.light_energy = 0.0
 		l.omni_attenuation = 1.1
 		l.light_specular = 0.6
@@ -403,10 +403,13 @@ func _update_sky(dt: float) -> void:
 		sun.light_color = Color(0.55, 0.68, 1.0)
 		sun.light_energy = 0.10 * smoothstep(-0.035, -0.16, e) * (1.0 - over * 0.8) * smoothstep(0.0, 0.15, moon.y)
 	else:
-		sun.light_color = Color(1.0, 0.50, 0.24).lerp(Color(1.0, 0.95, 0.87), smoothstep(0.02, 0.42, e))
-		sun.light_energy = lerpf(0.0, 2.5, smoothstep(-0.035, 0.34, e)) * (1.0 - over * 0.86) + 0.65 * gold * (1.0 - over)
+		sun.light_color = Color(1.0, 0.60, 0.34).lerp(Color(1.0, 0.95, 0.87), smoothstep(0.02, 0.42, e))
+		sun.light_energy = lerpf(0.0, 2.1, smoothstep(-0.035, 0.34, e)) * (1.0 - over * 0.86) + 0.65 * gold * (1.0 - over)
 	sun.light_volumetric_fog_energy = 0.8
-	env.ambient_light_energy = lerpf(0.75, 1.0, day)
+	# city glow keeps streets readable after dark
+	env.ambient_light_color = Color(0.17, 0.22, 0.36).lerp(Color(0.20, 0.23, 0.31), over)
+	env.ambient_light_sky_contribution = lerpf(0.45, 1.0, maxf(day, gold))
+	env.ambient_light_energy = lerpf(0.48, 1.0, maxf(day, gold))
 	env.background_energy_multiplier = 1.0
 	env.tonemap_exposure = lerpf(1.55, 1.02, maxf(day, gold * 0.72)) * lerpf(1.0, 1.18, over)
 	var fogc := Color(0.018, 0.022, 0.038).lerp(Color(0.60, 0.72, 0.84), day).lerp(Color(0.92, 0.52, 0.36), gold * 0.72 * (1.0 - over)).lerp(Color(0.40, 0.43, 0.47) * (0.06 + day), over * 0.8)
@@ -427,7 +430,7 @@ func _update_sky(dt: float) -> void:
 			_thunder = randf_range(5, 15)
 			_flash = 1.0
 			get_tree().create_timer(randf_range(0.4, 2.5)).timeout.connect(func() -> void: Audio.ui("thunder", randf_range(-9, -2)))
-	var neon := lerpf(0.5, 2.6, Game.night_amount())
+	var neon := lerpf(0.12, 2.6, Game.night_amount())
 	if absf(neon - _neon) > 0.01:
 		_neon = neon
 		for m in sign_mats: m.emission_energy_multiplier = neon
@@ -493,7 +496,7 @@ func _place_lights(at: Vector3) -> void:
 		l.visible = q < count and q < near.size()
 		if l.visible:
 			l.global_position = near[q][1]
-			l.light_energy = 2.4 * n * (1.0 - smoothstep(3000.0, 6400.0, near[q][0]))
+			l.light_energy = 6.5 * n * (1.0 - smoothstep(3000.0, 6400.0, near[q][0]))
 
 # ---------------------------------------------------------------- traffic signals and points of interest
 

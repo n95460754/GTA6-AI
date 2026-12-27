@@ -1,0 +1,26 @@
+"""Lists every user-facing English string that has no Bulgarian translation."""
+import re,glob,json,os
+root=os.path.join(os.path.dirname(__file__),"..","game"); os.chdir(root); S=set()
+for f in glob.glob("src/**/*.gd",recursive=True):
+    t=open(f,encoding="utf8").read()
+    S|=set(re.findall(r'(?:\btr|translate|toast\.emit|\bfail)\("((?:[^"\\]|\\.)+)"',t))
+    if f.endswith("world.gd"): S|=set(re.findall(r'add_interact\([^"]*?"([^"]+)"',t))|set(re.findall(r'progress\.emit\([^"]*"([^"]+)"',t))
+    if f.endswith("settings_panel.gd"):
+        a=t[t.index("const TABS"):t.index("var body")]
+        S|={x for x in re.findall(r'"([^"]*)"',a) if re.search(r"[A-Z][a-z]|Off|On",x) and not re.fullmatch(r"[a-z_]+",x)}
+        S|={x for p in re.findall(r'\[\["W A S D.*?\]\]:',t) for x in re.findall(r', "([^"]+)"\]',p)}
+    for m in re.findall(r'(?:for (?:o|c|q) in |const TIPS := |const APPS := |toast\.emit\()(\[.*\])',t): S|={x for x in re.findall(r'"([^"]*)"',m) if len(x)>3 and re.search(r"[a-z] ?[a-z]",x) and not re.fullmatch(r"[a-z_0-9]+",x)}
+    if f.endswith("touch.gd"): S|=set(re.findall(r'\["(\w+)", \d',t))
+    if f.endswith("phone.gd"): S|=set(re.findall(r'"(?:Nadia|Rex)": "([^"]+)"',t))
+    if f.endswith("peds.gd"): S|=set(re.findall(r'"([^"]+)"',t[t.index("const LINES"):t.index("class Ped")]))
+    if f.endswith("city.gd"):
+        for c in("AV_NAMES","ST_NAMES","DISTRICTS"): S|=set(re.findall(r'"([^"]+)"',re.search(c+r" := (\[.*?\])",t)[1]))
+    if f.endswith("game.gd"): S|=set(re.findall(r'^\t"([^"]+)": +\[[\d.]',t,re.M))|set(re.findall(r'"(\w+day)"',t))
+for d in json.load(open("data/missions.json",encoding="utf8")).values():
+    S|={d["title"],d["desc"]}|{o["text"] for o in d["optional"]}
+    for o in d["objectives"]:
+        S|={o[k] for k in("text","wait") if k in o}|set(o.get("replies",[]))|{l[1] for l in o.get("lines",[])}
+S|={"Very Low","Low","Medium","High","Very High","Ultra","Custom","Gold","Silver","Bronze","start mission"}
+S-={x for x in S if x in("calm","grumpy","cheerful","busy","W A S D","SDFGI","FXAA","TAA","SSAO","SSAO + SSIL","English","Български")}
+p="assets/i18n/bg.json"; T=json.load(open(p,encoding="utf8")) if os.path.exists(p) else {}
+miss=sorted(x for x in S if x not in T); print(len(S),"strings,",len(miss),"missing"); print("\n".join(miss))

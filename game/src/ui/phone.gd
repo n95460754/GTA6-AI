@@ -81,12 +81,12 @@ func open(app: String) -> void:
 		"Messages":
 			if Game.inbox.is_empty(): _text(l, tr("No messages yet."), 15, UI.MUTE)
 			for m in Game.inbox:
-				_text(l, m[0], 14, UI.SUN, "Inter_700")
+				_text(l, tr(m[0]), 14, UI.SUN, "Inter_700")
 				_text(l, m[1])
 		"Contacts":
 			for c in [["Nadia", "Sol & Salt", City.CAFE], ["Rex", "Rex's Garage", City.GARAGE]]:
-				_text(l, c[0], 18, UI.SAND, "Inter_700")
-				_text(l, c[1], 13, UI.MUTE)
+				_text(l, tr(c[0]), 18, UI.SAND, "Inter_700")
+				_text(l, tr(c[1]), 13, UI.MUTE)
 				l.add_child(UI.button(tr("Call"), func() -> void: _call(c[0])))
 				l.add_child(UI.button(tr("Directions"), func() -> void: _go(c[2])))
 		"Places":
@@ -139,7 +139,7 @@ func _call(who: String) -> void:
 	if a == "first_light": t = {"Nadia": "Golden hour starts around half past six. Don't be late!", "Rex": "Lens is on the bench. I'm not going anywhere."}
 	elif a == "storm_warning": t = {"Nadia": "Get them off the sand first, talk later!", "Rex": "Staying indoors. You should too."}
 	Audio.ui("notify", -8)
-	Game.toast.emit("%s: %s" % [who, tr(t[who])])
+	Game.toast.emit("%s: %s" % [tr(who), tr(t[who])])
 
 func _go(p: Vector3) -> void:
 	Game.world.missions.waypoint = p

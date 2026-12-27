@@ -145,7 +145,7 @@ static func _slab(k: MeshKit, x0: float, z0: float, x1: float, z1: float, r: flo
 		var len := a.distance_to(b)
 		k.quad("curb", Vector3(b.x, 0, b.y), Vector3(a.x, 0, a.y), Vector3(a.x, h, a.y), Vector3(b.x, h, b.y), Vector2.ZERO, Vector2(len, h), Color(0.80, 0.79, 0.76))
 		k.quad("curb", Vector3(b.x, h, b.y), Vector3(a.x, h, a.y), Vector3(ia.x, h, ia.y), Vector3(ib.x, h, ib.y), Vector2.ZERO, Vector2(len, 0.22), Color(0.86, 0.85, 0.82))
-		_flat_tri(k, "pavement", ib, ia, c, h)
+		_flat_tri(k, "pavement", ia, ib, c, h)
 
 static func _flat_tri(k: MeshKit, m: String, a: Vector2, b: Vector2, c: Vector2, h: float) -> void:
 	var f := k._surf(m)

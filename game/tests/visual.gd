@@ -43,6 +43,7 @@ func _ready() -> void:
 		await get_tree().process_frame
 		if Time.get_ticks_msec() - t > 1500: print("LOAD %d ms, texture memory %d MB, buffers %d MB" % [Time.get_ticks_msec() - t, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) / 1048576, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_BUFFER_MEM_USED) / 1048576])
 		t = Time.get_ticks_msec()
+	while is_instance_valid(main.boot): await get_tree().process_frame
 	for n in String(a.shots).split(","):
 		await _shot(main, n, DEF[n], a)
 	get_tree().quit()
@@ -77,6 +78,7 @@ func _shot(main: Node, n: String, d: Dictionary, a: Dictionary) -> void:
 			"pause": main.hud.open_pause("settings")
 			"clothes": main.hud.open_shop("clothes")
 		main.hud.touch.visible = d.has("touch")
+	if n != "talk" and is_instance_valid(main.hud) and is_instance_valid(main.hud._banner): main.hud._banner.queue_free()
 	var t0 := Time.get_ticks_msec()
 	var N := int(a.frames)
 	for q in N: await RenderingServer.frame_post_draw
@@ -84,4 +86,5 @@ func _shot(main: Node, n: String, d: Dictionary, a: Dictionary) -> void:
 	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [a.out, n])
 	print("SHOT %s %.0f ms/frame draws=%d prims=%d" % [n, ms, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
 	if d.has("menu_ui"): main.menu.home()
+	if d.has("talk"): Game.world.missions.abandon()
 	if d.has("car"): main.player.exit_vehicle(true)

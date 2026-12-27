@@ -24,13 +24,13 @@ void fragment() {
 	if (tm == tt.y) c = d.y > 0.0 ? vec3(0.85) : vec3(0.34, 0.24, 0.16);
 	if (tm == tt.z) {                                                  // back wall: door or shelves
 		vec2 k = q.xy;
-		if (shop > 0.5) { vec2 g = fract(k * vec2(7.0, 5.0)); float it = h1(floor(k * vec2(7.0, 5.0)) + id * 3.1); c = mix(wall * 0.55, vec3(it, h1(vec2(it, 2.0)), h1(vec2(it, 5.0))) * 0.8 + 0.1, step(0.12, g.x) * step(0.16, g.y) * step(k.y, 0.72)); }
+		if (shop > 0.5) { vec2 g = fract(k * vec2(19.0, 7.0)); float it = h1(floor(k * vec2(19.0, 7.0)) + id * 3.1); c = mix(wall * 0.55, mix(vec3(0.62, 0.52, 0.42), vec3(it, h1(vec2(it, 2.0)), h1(vec2(it, 5.0))), 0.38) * (0.45 + 0.6 * it), step(0.14, g.x) * step(g.y, 0.35 + 0.5 * it) * step(k.y, 0.72)); }
 		else { c *= 1.0 - 0.6 * step(abs(k.x - 0.25 - r * 0.5), 0.14) * step(k.y, 0.68); c = mix(c, vec3(r2, r3, r) * 0.6, step(abs(k.x - 0.78 + r * 0.5), 0.11) * step(abs(k.y - 0.58), 0.12)); }
 	}
 	// furniture plane halfway into the room
 	float tf = 0.55 / max(d.z, 1e-4);
 	vec3 f = p + d * tf;
-	if (tf < tm && f.y < 0.30 + 0.12 * r && abs(f.x - 0.5) < 0.28 + 0.1 * r3) { c = mix(vec3(0.16, 0.12, 0.10), vec3(r3 * 0.4, r * 0.3, r2 * 0.4), 0.5); q.z = 0.5; }
+	if (tf < tm && f.y < 0.30 + 0.12 * r && abs(f.x - 0.5) < 0.28 + 0.1 * r3) { c = shop > 0.5 ? mix(vec3(0.30, 0.20, 0.13), vec3(0.62, 0.60, 0.56), r3) : mix(vec3(0.16, 0.12, 0.10), vec3(r3 * 0.4, r * 0.3, r2 * 0.4), 0.5); q.z = 0.5; }
 	c *= mix(1.0, 0.42, q.z);
 	float curtain = (shop > 0.5) ? 0.0 : step(0.55, r3) * step(abs(p.x - 0.5) * -1.0 + 0.5, 0.10 + 0.30 * r2);
 	vec3 cur = mix(vec3(0.78, 0.74, 0.68), vec3(0.45, 0.50, 0.55), r) * (0.75 + 0.25 * sin(p.x * 90.0));

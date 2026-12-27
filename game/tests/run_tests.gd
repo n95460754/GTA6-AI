@@ -256,17 +256,44 @@ func _b() -> void:
 	var n: int = W.peds.list.size()
 	var start := {}
 	for p in W.peds.list: start[p] = p.global_position
-	var crossed := false
 	var road := 0
 	for q in 60 * 40:
 		await get_tree().physics_frame
 		for p in W.peds.list:
-			if p.state == "cross": crossed = true
-			elif q % 30 == 0 and p.state == "walk" and p.zone == "street" and City.on_road(p.global_position) and p.global_position.x < -3.0: road += 1
+			if q % 30 == 0 and p.state == "walk" and p.zone == "street" and City.on_road(p.global_position) and p.global_position.x < -3.0: road += 1
 	var walkers := 0
 	for p in start: if is_instance_valid(p) and p.global_position.distance_to(start[p]) > 5.0: walkers += 1
 	ok(n > 12 and walkers > 4, "pedestrians populate and walk", "%d people, %d travelled" % [n, walkers])
-	ok(crossed, "pedestrians cross on the signal")
+	# send several people over a junction and watch every step-off and arrival
+	W.peds.max_override = 60          # nobody may be streamed out behind the camera meanwhile
+	var plan := {}
+	for p in W.peds.list:
+		if p.zone != "street" or plan.size() >= 4 or W.peds.corner_pos(p.block, p.corner, p.off).distance_to(P.global_position) > 85.0: continue
+		p.global_position = W.peds.corner_pos(p.block, p.corner, p.off)
+		for tries in 20:
+			if W.peds._plan_cross(p):
+				p.state = "wait"
+				plan[p] = [p.target, p.cross_axis, "wait"]
+				break
+	var stepped := 0
+	var illegal := 0
+	var arrived := 0
+	for q in 60 * 45:
+		await get_tree().physics_frame
+		for p in plan:
+			if not is_instance_valid(p): continue
+			var r: Array = plan[p]
+			if r[2] == "wait" and p.state == "cross":
+				r[2] = "cross"
+				stepped += 1
+				if W.signal_state(r[1], W.peds._parity(p)) != 2: illegal += 1
+			elif r[2] == "cross" and p.state == "walk":
+				r[2] = "done"
+				if p.global_position.distance_to(r[0]) < 2.0: arrived += 1
+				else: print("  stopped short by %.1f m" % p.global_position.distance_to(r[0]))
+		if arrived == plan.size(): break
+	for p in plan: if plan[p][2] != "done": print("  unfinished: ", "removed" if not is_instance_valid(p) else "%s %s, %.1f m to go" % [p.state, p.zone, p.global_position.distance_to(plan[p][0])])
+	ok(plan.size() >= 2 and stepped == plan.size() and arrived == stepped and illegal == 0, "pedestrians cross on the signal", "%d sent, %d crossed, %d arrived, %d against the light" % [plan.size(), stepped, arrived, illegal])
 	ok(road < 8, "pedestrians keep to the pavement", road)
 
 # ------------------------------------------------ c: missions

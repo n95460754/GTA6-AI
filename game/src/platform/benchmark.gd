@@ -1,0 +1,60 @@
+extends Node
+## Built-in performance report: `ProjectVICE -- --benchmark [secs=8]`.
+## Visits fixed places, measures real frame times and writes user://benchmark.json.
+const PLACES := [
+	["Ocean Parade", Vector3(3, 0.2, 24), 1.571, 17.2, "Clear"],
+	["Halcyon Beach", Vector3(40, 0.4, 130), -1.7, 18.9, "Clear"],
+	["Flamingo Avenue, night", Vector3(-107, 0.2, 40), 2.9, 21.5, "Clear"],
+	["Downtown", Vector3(-201, 0.2, -60), 2.6, 16.0, "Clear"],
+	["Ocean Parade, storm", Vector3(-1, 0.2, 60), 2.9, 16.0, "Tropical storm"],
+]
+
+func _ready() -> void:
+	var secs := 8.0
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("secs="): secs = maxf(1.0, float(a.get_slice("=", 1)))
+	var main: Node = Game.main
+	while not main.ready_for_input: await get_tree().process_frame
+	Game.testing = true          # never touches the player's saves
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
+	await main.enter_game({})
+	Game.clock_rate = 0.0
+	Game.lock_weather = true
+	var size := get_viewport().get_visible_rect().size
+	var out := {"version": ProjectSettings.get_setting("application/config/version", "0.1.0"), "os": OS.get_name(), "cpu": OS.get_processor_name(),
+		"threads": OS.get_processor_count(), "gpu": Settings.gpu, "renderer": Settings.renderer, "preset": Settings.PRESETS[clampi(int(Settings.v.preset), 0, 6)],
+		"resolution": "%dx%d" % [size.x, size.y], "render_scale": Settings.v.scale, "places": []}
+	for p in PLACES:
+		Game.clock = p[3]
+		Game.set_weather(p[4], true)
+		main.player.teleport(p[1], p[2])
+		Game.world.stream_all_near(p[1])
+		var warm := Time.get_ticks_msec()
+		var skip := 0
+		while skip < 5 or (Time.get_ticks_msec() - warm < 1500 and skip < 240):   # let shaders and lighting settle
+			await get_tree().process_frame
+			skip += 1
+		var ms := PackedFloat32Array()
+		var t0 := Time.get_ticks_usec()
+		var last := t0
+		while Time.get_ticks_usec() - t0 < secs * 1e6 or ms.size() < 5:
+			await get_tree().process_frame
+			var now := Time.get_ticks_usec()
+			ms.append((now - last) / 1000.0)
+			last = now
+		var total := 0.0
+		for x in ms: total += x
+		ms.sort()
+		var worst := maxi(1, ms.size() / 100)
+		var tail := 0.0
+		for i in worst: tail += ms[ms.size() - 1 - i]
+		var row := {"place": p[0], "frames": ms.size(), "avg_ms": snappedf(total / ms.size(), 0.01), "avg_fps": snappedf(1000.0 * ms.size() / total, 0.01), "low_1pct_fps": snappedf(1000.0 * worst / tail, 0.01),
+			"draw_calls": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), "primitives": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
+			"video_mb": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576, "nodes": Performance.get_monitor(Performance.OBJECT_NODE_COUNT)}
+		out.places.append(row)
+		print("BENCH ", JSON.stringify(row))
+	var f := FileAccess.open("user://benchmark.json", FileAccess.WRITE)
+	if f: f.store_string(JSON.stringify(out, "\t"))
+	print("BENCH report: ", ProjectSettings.globalize_path("user://benchmark.json"))
+	get_tree().quit()

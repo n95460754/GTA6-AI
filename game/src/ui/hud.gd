@@ -61,7 +61,7 @@ func _ready() -> void:
 	Game.money_changed.connect(func(a: int) -> void: toast(("+$%d" if a >= 0 else "-$%d") % absi(a)))
 	Game.message.connect(func(from: String, _t: String) -> void:
 		Audio.ui("notify", -4)
-		toast(tr("New message from") + " " + from))
+		toast(tr("New message from") + " " + tr(from)))
 	capture(true)
 
 func _corner(c: Control, preset: int, x: float, y: float) -> void:
@@ -288,7 +288,7 @@ func toast(t: String) -> void:
 
 func show_line(who: String, text: String) -> void:
 	if not Settings.v.subtitles and who == "": return
-	line_who.text = who
+	line_who.text = tr(who) if who != "" else ""
 	line.text = text
 
 func hide_line() -> void:
@@ -297,11 +297,14 @@ func hide_line() -> void:
 
 func cinema(on: bool) -> void: touch.visible = not on and Settings.touch_ui()
 
+var _banner: Control
 func banner(title: String, text: String) -> void:
+	if is_instance_valid(_banner): _banner.queue_free()
 	var v := UI.vbox(0)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(v)
 	v.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	_banner = v
 	v.offset_left = 26 + UI.safe(get_viewport()).x
 	v.offset_top = -120
 	v.custom_minimum_size.x = 560
@@ -491,7 +494,7 @@ func open_shop(kind: String) -> void:
 
 func _shop(v: Control, kind: String) -> void:
 	UI.clear(v)
-	v.add_child(UI.label("Threadline" if kind == "clothes" else "Rex's Garage", 32, UI.SAND, "Oswald_500"))
+	v.add_child(UI.label("Threadline" if kind == "clothes" else tr("Rex's Garage"), 32, UI.SAND, "Oswald_500"))
 	v.add_child(UI.label("$%d" % Game.money, 20, UI.SUN, "Inter_700"))
 	var list := UI.vbox(6)
 	if kind == "clothes":

@@ -61,7 +61,7 @@ def gait(K,arm,elb,lean,yaw,roll,flight):
     return f
 def idle(t):
     p=base(); b=math.sin(2*math.pi*t); s=math.sin(2*math.pi*t+1)
-    p.update(lean=.8*b,roll=1.2*s,headY=4*math.sin(2*math.pi*t+.5),headP=-1*b,swL=2+b,swR=2+b,abL=4,abR=4,elL=14,elR=16); return p
+    p.update(lean=.8*b,roll=1.2*s,headY=4*math.sin(2*math.pi*t+.5),headP=-1*b,swL=2+b,swR=2+b,abL=4.5,abR=4.5,outL=5,outR=5,elL=14,elR=16); return p
 def talk(t):
     p=idle(t); a=2*math.pi*t
     p.update(swR=22+8*math.sin(2*a),elR=72+22*math.sin(3*a),inR=14+10*math.sin(2*a+1),swL=8+6*math.sin(a),elL=42+16*math.sin(2*a+2),headP=3*math.sin(4*a),headY=7*math.sin(a)); return p
@@ -99,8 +99,9 @@ def solve(p, rest, parent, armdown):
     G["neck_01"]=ch@Rx(p["headP"]*.4)@Rz(p["headY"]*.4); G["head"]=G["neck_01"]@Rx(p["headP"]*.6)@Rz(p["headY"]*.6)
     for s,S,g in(("l","L",1),("r","R",-1)):
         G["clavicle_"+s]=ch
-        t=G["pelvis"]@Ry(-g*p["ab"+S])@Rx(-p["hip"+S]); G["thigh_"+s]=t; c=t@Rx(p["knee"+S]); G["calf_"+s]=c
-        f=c@Rx(-p["ank"+S]); G["foot_"+s]=f; G["ball_"+s]=f@Rx(-max(0,-p["ank"+S])*1.0)
+        # the rest pose stands with legs apart: bring them under the hips and keep the soles level
+        LEG=armdown["leg"+s]; t=G["pelvis"]@Ry(-g*p["ab"+S])@Rx(-p["hip"+S]); G["thigh_"+s]=t@LEG; c=t@Rx(p["knee"+S]); G["calf_"+s]=c@LEG
+        f=c@Rx(-p["ank"+S])@Ry(g*p["ab"+S]*(1 if p["ground"] else 0)); G["foot_"+s]=f; G["ball_"+s]=f@Rx(-max(0,-p["ank"+S])*1.0)
         U,F,H=armdown[s]; A=ch@Rx(-p["sw"+S])@Ry(-g*p["out"+S]); G["upperarm_"+s]=A@U
         E=A@Rx(-p["el"+S])@Ry(g*p["in"+S]); G["lowerarm_"+s]=E@F; G["hand_"+s]=E@H
         for fi in("index","middle","ring","pinky"):
@@ -118,6 +119,7 @@ def bake(rig):
     for s in "lr":  # rotations that bring each arm segment from the A-pose to hanging straight down
         j=[head[b+s] for b in("upperarm_","lowerarm_","hand_","middle_01_")]
         down[s]=[(j[i+1]-j[i]).rotation_difference(Vector((0,0,-1))).to_matrix() for i in range(3)]
+        a,b=head["thigh_"+s],head["foot_"+s]; down["leg"+s]=Vector((b.x-a.x,0,b.z-a.z)).rotation_difference(Vector((0,0,-1))).to_matrix()
     sole=min(tail["ball_l"].z,head["ball_l"].z)
     for pb in rig.pose.bones: pb.rotation_mode='QUATERNION'
     rig.animation_data_create(); fps=30; bpy.context.scene.render.fps=fps
@@ -147,6 +149,15 @@ def bake(rig):
         tr=rig.animation_data.nla_tracks.new(); tr.name=name; tr.strips.new(name,0,act); rig.animation_data.action=None
     for pb in rig.pose.bones: pb.rotation_quaternion=(1,0,0,0); pb.location=(0,0,0)
 
+def shirt_zone(shape):  # texels of shirts and sleeves; the jeans occupy the lower left of the sheet
+    y,x=np.mgrid[0:shape[0],0:shape[1]]; return (y<.425*shape[0])|(x>.755*shape[1])|((x>.725*shape[1])&(y>.63*shape[0]))
+
+def sun_print(a, cx, cy, r):  # original Vice Coast sunset emblem
+    y,x=np.mgrid[0:a.shape[0],0:a.shape[1]].astype(np.float32); dy=(y-cy)/r; d=np.hypot(x-cx,y-cy)/r
+    m=np.clip((1-d)*r/1.5,0,1)*(1-((dy>.1)&(((dy-.1)/.18)%1<.32)).astype(np.float32)); m=cv2.GaussianBlur(m,(0,0),.8)[...,None]*.92
+    t=np.clip((dy+1)/2,0,1)[...,None]; col=(1-t)*np.array([60,180,250.])+t*np.array([110,70,240.])
+    return (a*(1-m)+col*m).astype(np.uint8)
+
 def img(src, size, hue=None, tag="", alpha=False):
     dst=os.path.join(TMP,f"{tag}_{os.path.basename(src)}"); dst=os.path.splitext(dst)[0]+(".png" if alpha else ".jpg")
     a=cv2.imread(src,cv2.IMREAD_UNCHANGED)
@@ -156,11 +167,15 @@ def img(src, size, hue=None, tag="", alpha=False):
         # remove the MakeHuman logo print from shirts
         h=cv2.cvtColor(a[...,:3],cv2.COLOR_BGR2HSV); shirt=((h[...,0]>98)&(h[...,0]<116)&(h[...,1]>150)).astype(np.uint8)
         hull=cv2.morphologyEx(shirt,cv2.MORPH_CLOSE,cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(61,61)))
-        mask=((hull>0)&(shirt==0)).astype(np.uint8)*255; mask=cv2.dilate(mask,np.ones((5,5),np.uint8))
+        mask=((hull>0)&(shirt==0)&shirt_zone(shirt.shape)).astype(np.uint8)*255; mask=cv2.dilate(mask,np.ones((5,5),np.uint8))
         s=cv2.resize(a[...,:3],(1024,1024)); m=cv2.resize(mask,(1024,1024),interpolation=cv2.INTER_NEAREST)
         s=cv2.inpaint(s,m,5,cv2.INPAINT_TELEA); a=s
+    if "male_casualsuit06" in src and "diffuse" in src:
+        a=cv2.resize(a[...,:3],(1024,1024),interpolation=cv2.INTER_AREA); h=cv2.cvtColor(a,cv2.COLOR_BGR2HSV)
+        m=((h[...,1]>22)|(h[...,2]<175)).astype(np.uint8); m[430:]=0; m=cv2.dilate(m,np.ones((7,7),np.uint8))
+        a=cv2.inpaint(a,m,5,cv2.INPAINT_TELEA); a=sun_print(a,248,141,20); a=sun_print(a,545,170,58)
     if hue is not None:
-        h=cv2.cvtColor(a[...,:3],cv2.COLOR_BGR2HSV); shirt=((h[...,0]>95)&(h[...,0]<120)&(h[...,1]>140))
+        h=cv2.cvtColor(a[...,:3],cv2.COLOR_BGR2HSV); shirt=((h[...,0]>95)&(h[...,0]<120)&(h[...,1]>140))&shirt_zone(h.shape)
         nc,lab,st,_=cv2.connectedComponentsWithStats(shirt.astype(np.uint8))  # only big shirt panels, not jeans hems
         shirt=np.isin(lab,[i for i in range(1,nc) if st[i,4]>.012*shirt.size])
         soft=cv2.GaussianBlur(shirt.astype(np.float32),(0,0),1.2)[...,None]
@@ -184,6 +199,20 @@ def material(name, folder, mhmat=None, size=1024, alpha=False, rough=.8, hue=Non
         y=t.nodes.new("ShaderNodeTexImage"); y.image=bpy.data.images.load(img(n,size//2,None,tag)); y.image.colorspace_settings.name="Non-Color"
         z=t.nodes.new("ShaderNodeNormalMap"); t.links.new(y.outputs[0],z.inputs[1]); t.links.new(z.outputs[0],b.inputs["Normal"])
     return m
+
+def tuck(body, clothes, inset=.014):
+    """pull skin that lies just under fabric inwards so it cannot poke through while the character moves"""
+    from mathutils.bvhtree import BVHTree
+    trees=[]
+    for c in clothes:
+        vs=[body.matrix_world.inverted()@c.matrix_world@v.co for v in c.data.vertices]
+        trees.append(BVHTree.FromPolygons(vs,[tuple(q.vertices) for q in c.data.polygons]))
+    move=[]
+    for v in body.data.vertices:
+        n=v.normal.copy()
+        if any(t.ray_cast(v.co-n*.012,n,.05)[0] is not None for t in trees): move.append((v,n))
+    for v,n in move: v.co=v.co-n*inset
+    print("TUCK",len(move),"of",len(body.data.vertices))
 
 def build(name):
     g,age,mus,wei,hei,race,skin,hair,cl,shoe,hat,hue=C[name]
@@ -216,6 +245,7 @@ def build(name):
             try: bpy.ops.object.modifier_apply(modifier=m.name)
             except RuntimeError: o.modifiers.remove(m)
         for p_ in o.data.polygons: p_.use_smooth=True
+    tuck(base_, [o for o in parts[4:]])   # clothes and shoes follow eyes, brows, lashes and hair
     uv=base_.data.uv_layers[0].name
     for o in objs: 
         if o.data.uv_layers: o.data.uv_layers[0].name=uv
