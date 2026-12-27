@@ -2114,6 +2114,7 @@ func _m() -> void:
 	await secs(0.8)
 	ok(await walk.call(431.0, 437.0), "nobody is locked out on the dock", P.global_position)
 	# a save written by the real 0.5.0 build
+	DirAccess.make_dir_recursive_absolute("user://saves")
 	DirAccess.copy_absolute("res://tests/data/save_0_5_0.json", Saves._path("slot3"))
 	var old: Dictionary = Saves.read("slot3")
 	ok(old.get("money", 0) == 1234 and not old.has("car_mods"), "a 0.5.0 save is accepted", old.keys())
