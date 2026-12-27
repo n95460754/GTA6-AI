@@ -80,6 +80,12 @@ func _startup() -> void:
 	world.stream_all_near(cam.global_position)
 	world.traffic.prewarm()
 	world.peds.prewarm(cam.global_position)
+	# everybody and everything that can turn up later is read now, not in the middle of a drive
+	what.text = tr("People and vehicles")
+	for who in Human.CAST:
+		Human.warm(who)
+		await get_tree().process_frame
+	for kind in Vehicle.SPECS.keys() + Boat.BOATS.keys(): Vehicle.visual(kind, Color.WHITE).root.free()
 	# first frames compile shaders behind the loading screen
 	for q in 4: await get_tree().process_frame
 	enter_menu(true)

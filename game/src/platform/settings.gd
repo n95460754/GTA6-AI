@@ -16,12 +16,13 @@ const TABLE := {
 	"view":         [0.45, 0.6, 0.8, 1.0, 1.25, 1.5],
 	"aa":           [0, 1, 1, 2, 2, 2],
 	"density":      [0.35, 0.5, 0.75, 1.0, 1.15, 1.3],
+	"traffic":      [0.35, 0.5, 0.75, 1.0, 1.15, 1.3],
 	"post":         [0, 1, 1, 1, 1, 1],
 	"textures":     [0, 1, 2, 2, 2, 2],
 }
 const DEFAULTS := {
 	"preset": -1, "scale": 0.9, "shadows": 3, "gi": 1, "reflections": 1, "ao": 1, "volumetric": 1, "clouds": 1, "view": 1.0,
-	"aa": 2, "density": 1.0, "post": 1, "textures": 2,
+	"aa": 2, "density": 1.0, "traffic": 1.0, "post": 1, "textures": 2,
 	"fullscreen": 0, "vsync": 1, "fps_cap": 0, "fov": 65.0, "brightness": 1.0,
 	"vol_master": 0.9, "vol_music": 0.5, "vol_sfx": 0.9, "vol_ambient": 0.8, "vol_ui": 0.9, "window": 0,
 	"sens": 1.0, "invert_y": 0, "touch_size": 1.0, "touch_force": 0, "auto_drive_cam": 1,
@@ -76,6 +77,8 @@ func load_cfg() -> void:
 				v[k] = type_convert(x, typeof(DEFAULTS[k]))
 			elif typeof(x) == typeof(DEFAULTS[k]):
 				v[k] = x.duplicate(true) if x is Dictionary else x
+		# before 0.6.0 one slider set both the traffic and the crowds
+		if not c.has_section_key("settings", "traffic") and c.has_section_key("settings", "density"): v.traffic = v.density
 	_clean_binds()
 	apply_binds()
 	if int(v.preset) < 0:
@@ -127,8 +130,11 @@ func apply_window() -> void:
 func apply_viewport(vp: Viewport) -> void:
 	var fwd := renderer == "forward_plus"
 	vp.scaling_3d_scale = clampf(float(v.scale) * dynamic_scale, 0.4, 1.0)
-	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if fwd and v.scale < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR
-	vp.use_taa = fwd and v.aa == 2
+	# FSR 1 turned small far windows into blobs below full resolution. FSR 2 rebuilds them from earlier frames
+	# and does its own anti-aliasing, so it takes the place of TAA. Cheaper presets use a plain bilinear stretch.
+	var fsr2: bool = fwd and v.aa == 2 and v.scale < 1.0
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2 if fsr2 else Viewport.SCALING_3D_MODE_BILINEAR
+	vp.use_taa = fwd and v.aa == 2 and not fsr2
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if v.aa >= 1 else Viewport.SCREEN_SPACE_AA_DISABLED
 	vp.msaa_3d = Viewport.MSAA_2X if not fwd and v.aa == 2 else Viewport.MSAA_DISABLED
 	vp.mesh_lod_threshold = [3.0, 2.0, 1.4, 1.0, 1.0][clampi(int(v.shadows), 0, 4)]
