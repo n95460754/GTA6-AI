@@ -156,6 +156,9 @@ func _shot(main: Node, n: String, d: Dictionary, a: Dictionary) -> void:
 			var c: Node3D = Game.world.traffic.spawn(Vector2i(1, 4), Vector2i(1, 5), 35.0, "solano", true)
 			c.hold = true
 			c.v = 0.0
+			# this scene skips the free-road check of a real order, so make room for the cab
+			for o in Game.world.traffic.cars.duplicate():
+				if o != c and o.global_position.distance_to(c.global_position) < 14.0: Game.world.traffic.remove(o)
 			P.teleport(P.beside(c, 1.0))
 			await get_tree().physics_frame
 			if d.get("ui", "") == "cab": main.hud.open_cab()
