@@ -1,8 +1,9 @@
 class_name Human
 extends Node3D
 ## Visual character: loads a rigged GLB, fixes its materials and plays blended animations.
-const NATURAL := {"walk": 1.45, "run": 4.6, "swim": 1.4, "sneak": 0.95}
+const NATURAL := {"walk": 1.45, "run": 4.6, "swim": 1.4, "sneak": 0.95, "sprint": 6.6}
 const LOOPED := ["idle", "walk", "run", "talk", "phone", "photo", "wave", "sit", "fall", "swim", "tread", "drive", "crouch", "sneak"]
+const CAST := ["kai", "kai_b", "kai_c", "nadia", "rex", "marisol", "tomas", "ped01", "ped02", "ped03", "ped04", "ped05", "ped06", "ped07", "ped08", "ped09"]
 static var _scenes := {}
 
 static func drop_cache() -> void:
@@ -27,11 +28,7 @@ func _ready() -> void:
 func load_model(who: String) -> void:
 	id = who
 	if model: model.queue_free()
-	if not _scenes.has(who):
-		var ps: PackedScene = load("res://assets/characters/%s.glb" % who)
-		var t := ps.instantiate()
-		_prepare(t)
-		_scenes[who] = [ps, t]
+	warm(who)
 	model = _scenes[who][1].duplicate()
 	model.rotation.y = PI          # assets face +Z, the game uses -Z as forward
 	add_child(model)
@@ -42,6 +39,18 @@ func load_model(who: String) -> void:
 	ap.playback_default_blend_time = 0.22
 	current = ""
 	play("idle")
+
+## Loads and prepares a character before anybody needs it. The first one of its kind costs 12 to 26 ms otherwise.
+static func warm(who: String) -> void:
+	if _scenes.has(who): return
+	var ps: PackedScene = load("res://assets/characters/%s.glb" % who)
+	var t := ps.instantiate()
+	_prepare(t)
+	if who.begins_with("kai"):     # movements only the player needs
+		var ap_: AnimationPlayer = t.find_children("*", "AnimationPlayer", true, false)[0]
+		var sk: Skeleton3D = t.find_children("*", "Skeleton3D", true, false)[0]
+		for n in ["sprint", "climb", "vault", "fish", "cast", "reel"]: Poses.add(ap_, sk, n)
+	_scenes[who] = [ps, t]
 
 static func _prepare(t: Node) -> void:
 	var a: AnimationPlayer = t.find_children("*", "AnimationPlayer", true, false)[0]
@@ -103,6 +112,7 @@ func _ride_pose() -> String:
 func locomote(v: float) -> void:
 	if v < 0.15: play("idle")
 	elif v < 2.6: play("walk", clampf(v / NATURAL.walk, 0.5, 1.9))
+	elif v > 6.1 and ap.has_animation("sprint"): play("sprint", clampf(v / NATURAL.sprint, 0.8, 1.25), 0.3)
 	else: play("run", clampf(v / NATURAL.run, 0.6, 1.6))
 
 func sneak(v: float) -> void:

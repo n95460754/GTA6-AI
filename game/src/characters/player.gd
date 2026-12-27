@@ -282,7 +282,9 @@ func _climb_up(dir: Vector3) -> bool:
 		velocity = Vector3.ZERO
 		$Shape.disabled = true
 		rotation.y = atan2(-f.x, -f.z)
-		human.play("jump", 1.0, 0.1)
+		var takes := 0.16 + lip * 0.20 + (0.24 if reach < 0.5 else 0.34)
+		var how := "climb" if reach < 0.5 and lip > 0.8 else "vault"
+		human.play(how, human.ap.get_animation(how).length / takes if human.ap.has_animation(how) else 1.0, 0.1)
 		Audio.at("step_0", global_position, -6.0)
 		_move = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 		_move.tween_property(self, "global_position:y", global_position.y + lip + 0.04, 0.16 + lip * 0.20).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_SINE)
