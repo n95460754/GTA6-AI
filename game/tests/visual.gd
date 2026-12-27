@@ -59,6 +59,15 @@ const DEF := {
 	"signalfront": {"pos": [-101, 0.2, 40], "yaw": 3.14, "clock": 16.8, "car": "vireo", "look": 2.6, "signal": -1},
 	"reverse": {"pos": [-101, 0.2, 40], "yaw": 3.14, "clock": 19.8, "car": "mesa", "look": 0.3, "back": true},
 	"menuport": {"shot": 4},
+	"taxi": {"pos": [-101, 0.2, 60], "yaw": 3.14, "clock": 16.5, "cab": true, "look": 0.75},
+	"taxiin": {"pos": [-101, 0.2, 60], "yaw": 3.14, "clock": 16.5, "cab": true, "cam": 2, "look": -0.5},
+	"cabmenu": {"pos": [-101, 0.2, 60], "yaw": 3.14, "clock": 16.5, "cab": true, "ui": "cab"},
+	"rider": {"pos": [-101, 0.2, 40], "yaw": 3.14, "clock": 16.0, "car": "mesa", "rider": true, "look": 2.75},
+	"stopsign": {"pos": [475.5, 0.3, -76.5], "yaw": -0.1, "clock": 15.0},
+	"vale": {"pos": [-222, 0.3, 40], "yaw": 1.2, "clock": 17.5, "mission": ["high_water", 0], "talk_now": true},
+	"choice": {"pos": [-222, 0.3, 40], "yaw": 1.2, "clock": 17.5, "mission": ["high_water", 1], "ui": "choice"},
+	"fare": {"pos": [-101, 0.2, 40], "yaw": 3.14, "clock": 14.0, "mission": ["night_fares", 1], "fare": true},
+	"controls": {"pos": [3, 0.2, 24], "yaw": 1.571, "clock": 17.2, "ui": "controls"},
 	"tanks": {"pos": [-201, 0.3, 512], "yaw": 2.0, "clock": 17.0},
 	"touch": {"pos": [3, 0.2, 24], "yaw": 1.571, "clock": 17.2, "touch": true},
 }
@@ -136,6 +145,31 @@ func _shot(main: Node, n: String, d: Dictionary, a: Dictionary) -> void:
 			"map": main.hud.open_map()
 			"pause": main.hud.open_pause("settings")
 			"clothes": main.hud.open_shop("clothes")
+			"controls":
+				main.hud.open_pause("settings")
+				var sp: SettingsPanel = main.hud.overlay.find_children("*", "SettingsPanel", true, false)[0]
+				sp.tab = "Controls"
+				sp._fill()
+				(sp.body.get_parent() as ScrollContainer).set_deferred("scroll_vertical", 230)
+			"choice": main.hud.open_choice(Game.world.missions.objective(), Game.world.missions.choose)
+		if d.has("cab"):
+			var c: Node3D = Game.world.traffic.spawn(Vector2i(1, 4), Vector2i(1, 5), 35.0, "solano", true)
+			c.hold = true
+			c.v = 0.0
+			P.teleport(P.beside(c, 1.0))
+			await get_tree().physics_frame
+			if d.get("ui", "") == "cab": main.hud.open_cab()
+			else:
+				await Game.world.cabs.board(c, City.CAFE, true)
+				P.cam_mode = d.get("cam", 0)
+				P.yaw += d.look
+		if d.has("rider"):
+			var h := Human.make("ped06")
+			Game.world.add_child(h)
+			P.vehicle.take_passenger(h)
+		if d.has("fare"):
+			var at := Missions.v3(Game.world.missions.state.from)
+			P.teleport(at + Vector3(3.6, 0.1, -2.6), 0.9)
 		main.hud.touch.visible = d.has("touch")
 	if n != "talk" and is_instance_valid(main.hud) and is_instance_valid(main.hud._banner): main.hud._banner.queue_free()
 	var t0 := Time.get_ticks_msec()

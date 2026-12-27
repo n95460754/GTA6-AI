@@ -32,6 +32,7 @@ var money := 120
 var inventory := {}
 var owned := ["solano"]
 var done := {}               ## mission id -> times completed
+var choices := {}            ## mission id -> how the player decided
 var postcards := {}
 var outfit := "kai"
 var outfits := ["kai"]
@@ -107,7 +108,7 @@ func level() -> int:
 	return 1 + n / 2 + postcards.size() / 4
 
 func to_dict() -> Dictionary:
-	var p: Vector3 = player.global_position
+	var p: Vector3 = player.beside(player.ride, 1.0) if is_instance_valid(player.ride) else player.global_position
 	var ms: Dictionary = world.missions.to_dict() if world and world.missions else {}
 	var car := {}
 	if world:
@@ -116,19 +117,19 @@ func to_dict() -> Dictionary:
 		if o and not o.in_water and o.global_position.y > -2.0:
 			var q := o.global_position
 			car = {"id": o.id, "pos": [q.x, q.y, q.z], "yaw": o.global_rotation.y, "inside": player.vehicle == o}
-	return {"boat": world.harbour.to_dict() if world else {}, "car": car, "car_health": car_health, "clock": clock, "day": day, "money": money, "inventory": inventory, "owned": owned, "done": done, "postcards": postcards, "outfit": outfit, "outfits": outfits,
+	return {"boat": world.harbour.to_dict() if world else {}, "car": car, "car_health": car_health, "clock": clock, "day": day, "money": money, "inventory": inventory, "owned": owned, "done": done, "choices": choices, "postcards": postcards, "outfit": outfit, "outfits": outfits,
 		"photos": photos, "energy": energy, "stats": stats, "car_colors": car_colors, "inbox": inbox, "weather": weather, "pos": [p.x, p.y, p.z], "yaw": player.rotation.y, "mission": ms}
 
 func from_dict(d: Dictionary) -> void:
 	reset()
-	for k in ["clock", "day", "money", "inventory", "owned", "done", "postcards", "outfit", "outfits", "photos", "energy", "stats", "car_colors", "car_health", "inbox", "weather"]:
+	for k in ["clock", "day", "money", "inventory", "owned", "done", "choices", "postcards", "outfit", "outfits", "photos", "energy", "stats", "car_colors", "car_health", "inbox", "weather"]:
 		if d.has(k): set(k, type_convert(d[k], typeof(get(k))))
 	if not WEATHER.has(weather): weather = "Clear"
 	wx = WEATHER[weather].duplicate()
 	pending = d
 
 func reset() -> void:
-	clock = 17.2; day = 0; money = 120; inventory = {}; owned = ["solano"]; done = {}; postcards = {}; outfit = "kai"; outfits = ["kai"]
+	clock = 17.2; day = 0; money = 120; inventory = {}; owned = ["solano"]; done = {}; choices = {}; postcards = {}; outfit = "kai"; outfits = ["kai"]
 	photos = 0; energy = 100.0; stats = {"walked": 0.0, "driven": 0.0}; car_colors = {}; car_health = {}; inbox = []; pending = {}; weather = "Clear"
 	wx = WEATHER["Clear"].duplicate(); wet = 0.0; lock_weather = false
 

@@ -36,7 +36,9 @@ jobs:
         run: bash -c 'source Scripts/lib.sh; need_godot; import_assets'
       - name: Tests a, b, c
         run: SKIP_IMPORT=1 Scripts/test.sh a b c
-      - name: Tests d, e, f, g, stress
-        run: SKIP_IMPORT=1 Scripts/test.sh d e f g stress
+      - name: Tests d, e, f, g
+        run: SKIP_IMPORT=1 Scripts/test.sh d e f g
+      - name: Tests h, i, j, stress
+        run: SKIP_IMPORT=1 Scripts/test.sh h i j stress
       - name: Bulgarian translation
         run: python3 Scripts/i18n_check.py

@@ -139,5 +139,67 @@
       ["Iris", "It has never once been kind to anybody. Take a fast boat, not the fat one."]]},
     {"type": "enter", "boat": true, "pos": [380.0, 0.0, -44.0], "text": "Board a boat"},
     {"type": "race", "boat": true, "record": "best_bay", "limit": 140, "silver": 82, "gold": 65, "text": "Pass every mark", "points": [[350, -44], [300, 20], [240, 60], [200, 0], [225, -100], [250, -190], [310, -230], [290, -150], [235, -100], [260, -20], [330, -10], [352, -44]]}
+  ]},
+"night_fares": {"title": "Fares, Please", "giver": "rex", "pos": [-128.4, 0.17, -131.5], "yaw": -90, "reward": 60, "needs": ["storm_warning"], "repeat": true, "desc": "Rex's cousin drives a taxi and has the flu. Pick up three people in your own car. Fast and gentle earns tips.", "optional": [{"type": "no_damage", "min": 85, "text": "Keep the car above 85%", "reward": 40}],
+  "objectives": [
+    {"type": "talk", "npc": "rex", "pos": [-128.4, 0.17, -131.5], "text": "Talk to Rex", "lines": [
+      ["Rex", "My cousin drives a cab. Today he sneezes at everybody instead."],
+      ["Kai", "So the city needs a driver."],
+      ["Rex", "Three people. Front seat is free, right? Stop next to them, don't honk, and don't talk about football."]]},
+    {"type": "fare", "count": 3, "pace": 9.0, "text": "Stop next to your customer"}
+  ]},
+"paper_tide": {"title": "Paper Tide", "giver": "iris", "pos": [446.0, 0.15, -52.0], "yaw": 90, "reward": 300, "needs": ["across_the_bay", "harbour_lights"], "desc": "A company called Vale Meridian wants to fence off the bay. Iris needs proof that people use it.", "optional": [], "messages": [["Iris", "The pictures are perfect. Now I want to know what is written in his plans."]],
+  "objectives": [
+    {"type": "talk", "npc": "iris", "pos": [446.0, 0.15, -52.0], "text": "Talk to Iris", "lines": [
+      ["Iris", "Read this letter. 'Dear resident, your unused dock will be improved.' Unused!"],
+      ["Kai", "Who writes like that?"],
+      ["Iris", "Lucian Vale. Vale Meridian. He wants the docks, the café and the lighthouse, with one long fence around all of it."],
+      ["Kai", "Then we show everybody how unused it is."],
+      ["Iris", "Take a picture of my dock, and one of the harbour with a real ship in it."]]},
+    {"type": "photo", "pos": [434, 0.15, -44], "r": 9, "look": [400, 1, -44], "text": "Photograph the dock on Lantern Key"},
+    {"type": "photo", "pos": [6, 0.15, 470], "r": 9, "look": [57, 8, 500], "text": "Photograph the working harbour"},
+    {"type": "talk", "npc": "marisol", "pos": [-21.6, 0.15, 433.0], "text": "Show Marisol the photos", "lines": [
+      ["Marisol", "Vale sat in that chair on Monday. He called my port 'an opportunity'."],
+      ["Kai", "What did you call him?"],
+      ["Marisol", "Late. He was late. His people left a box here by mistake, and it is somewhere in my yard."],
+      ["Kai", "What is in it?"],
+      ["Marisol", "If I knew, I would sleep better. Talk to Nadia. She wants to help and she is louder than me."]]}
+  ]},
+"glass_tower": {"title": "The Wrong Box", "giver": "nadia", "pos": [-22.4, 0.15, 25.0], "yaw": -90, "reward": 340, "needs": ["paper_tide"], "desc": "Vale's real plans are in a lost box at the port. Find it, then drive Iris to the city to meet him.", "optional": [{"type": "no_damage", "min": 85, "text": "Keep the car above 85%", "reward": 80}], "messages": [["Iris", "He is waiting on the plaza. He smiles like a shop window. Come when you are ready."]],
+  "objectives": [
+    {"type": "talk", "npc": "nadia", "text": "Talk to Nadia", "lines": [
+      ["Nadia", "A box? Kai, that is the best news since the lens."],
+      ["Kai", "It is one box in a yard full of boxes."],
+      ["Nadia", "You found a compass that way once. Find this, then pick up Iris. She wants to look him in the eye."]]},
+    {"type": "search", "area": [-66, 0.15, 480], "area_r": 95, "crates": [[-50.8, 0.15, 436], [-61.8, 0.15, 472], [-72.8, 0.15, 440], [-50.8, 0.15, 540], [-72.8, 0.15, 565]], "text": "Find the box with the plans", "found": "The real plans: a fence around the whole bay", "junk": ["Two hundred identical smiling brochures", "A model of a gate, with a tiny model guard", "A box of golden scissors for opening ceremonies", "Name badges that all say 'Lucian'", "One very expensive umbrella"]},
+    {"type": "fare", "npc": "iris", "who": "ped06", "from": [461.4, 0.15, -72.0], "to": [-201.4, 0.15, 40.0], "text": "Pick up Iris on Lantern Key", "drive": "Drive Iris to Central Plaza"}
+  ]},
+"high_water": {"title": "High Water", "giver": "vale", "pos": [-226.0, 0.15, 38.0], "yaw": -90, "reward": 300, "needs": ["glass_tower"], "desc": "Lucian Vale makes an offer. What happens to the bay is your decision.", "optional": [], "messages": [],
+  "outcomes": {
+    "press": {"reward": 150, "messages": [["Nadia", "Front page! The bay stays open for everybody. The cab drivers say you ride for half price from now on."]]},
+    "deal": {"reward": 900, "messages": [["Nadia", "The café is safe, and he paid. There will be a gate on the far dock. I hope we don't miss it too much."]]}},
+  "objectives": [
+    {"type": "talk", "npc": "vale", "pos": [-226.0, 0.15, 38.0], "text": "Talk to Lucian Vale on Central Plaza", "lines": [
+      ["Vale", "The photographer. I admire your work. You made a puddle look like a postcard."],
+      ["Kai", "It's a bay. And these are your plans."],
+      ["Vale", "Ah. The wrong box. Then let me be simple: a bay that belongs to everybody is looked after by nobody."],
+      ["Kai", "Iris looks after it. Tomas looks after it."],
+      ["Vale", "With tape. I would do it with money. The café stays, the lighthouse gets a roof, and I get one dock and those papers."]]},
+    {"type": "choice", "npc": "vale", "pos": [-226.0, 0.15, 38.0], "text": "Answer Lucian Vale", "title": "The offer", "question": "Vale pays for the café and the lighthouse, but one dock gets a gate. Or the plans go into tomorrow's paper and he gets nothing.", "options": [
+      {"id": "press", "text": "Publish the plans. The bay stays open for everybody."},
+      {"id": "deal", "text": "Take the deal. The café is safe and the lighthouse gets its roof."}]},
+    {"type": "goto", "if": "press", "pos": [-24.0, 0.15, 446.0], "r": 8.0, "limit": 150, "text": "Get the plans to the harbour before the paper goes to print"},
+    {"type": "talk", "if": "press", "npc": "marisol", "pos": [-21.6, 0.15, 433.0], "text": "Give Marisol the plans", "lines": [
+      ["Marisol", "The printer is my sister's husband. He is holding page one."],
+      ["Kai", "Will it work?"],
+      ["Marisol", "Forty thousand people are going to read the word 'fence' with their coffee. It will work."],
+      ["Kai", "Vale said nobody looks after a thing that belongs to everybody."],
+      ["Marisol", "Then he has never met this city."]]},
+    {"type": "talk", "if": "deal", "npc": "nadia", "pos": [-22.4, 0.15, 25.0], "text": "Tell Nadia about the deal", "lines": [
+      ["Nadia", "He signed? The café is really ours?"],
+      ["Kai", "The café, and a roof for Tomas. One dock gets a gate."],
+      ["Nadia", "Iris's side?"],
+      ["Kai", "The far one. I asked."],
+      ["Nadia", "You did what you could with the cards you had. I'll tell her. Sit down, you look like you need cake."]]}
   ]}
 }

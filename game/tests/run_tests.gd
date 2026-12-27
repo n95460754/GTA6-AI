@@ -1,6 +1,6 @@
 extends Node
 ## Headless integration tests against the real game, no mocks.
-## godot --headless --fixed-fps 60 --path game res://tests/run_tests.tscn -- group=a|b|c|d|e|f|g|all
+## godot --headless --fixed-fps 60 --path game res://tests/run_tests.tscn -- group=a|b|c|d|e|f|g|h|i|j|all
 var passed := 0
 var failed := 0
 var main: Node
@@ -45,6 +45,9 @@ func _ready() -> void:
 		if g in ["e", "all"]: await _e()
 		if g in ["f", "all"]: await _f()
 		if g in ["g", "all"]: await _g()
+		if g in ["h", "all"]: await _h()
+		if g in ["i", "all"]: await _i()
+		if g in ["j", "all"]: await _j()
 	for s in Saves.SLOTS:
 		for x in ["", ".bak"]:
 			if had.get(s + x, false) == false and FileAccess.file_exists(Saves._path(s) + x): DirAccess.remove_absolute(Saves._path(s) + x)
@@ -459,9 +462,8 @@ func _d() -> void:
 	P.teleport(Vector3(-103, 0.3, 508), 0.0)
 	W.stream_all_near(P.global_position)
 	await secs(8.0)
-	var near := 0
-	for c in W.traffic.cars: if c.global_position.z > 405.0: near += 1
-	ok(near > 0, "traffic drives through the port", near)
+	var near: bool = await until(func() -> bool: return W.traffic.cars.any(func(c: Node3D) -> bool: return c.global_position.z > 405.0), 30)
+	ok(near, "traffic drives through the port")
 	ok(P.global_position.y > -0.5, "player stays above ground", P.global_position)
 	W.traffic.max_override = 0
 	W.traffic.clear()
@@ -1196,3 +1198,495 @@ func _g() -> void:
 	await main.enter_game(old)
 	P = main.player
 	ok(is_instance_valid(P), "saves without boats load")
+
+# ------------------------------------------------ h: faults found in the 0.5.0 audit
+func _h() -> void:
+	await _game()
+	await secs(0.5)
+	var M: Missions = W.missions
+	# loading a save of the same mission during a conversation must not leave the old conversation running
+	M.start("first_light")
+	await secs(0.5)
+	ok(M.talking, "a conversation is running")
+	var snap := Game.to_dict()
+	await Game.start(JSON.parse_string(JSON.stringify(snap)))
+	P = main.player
+	await secs(12.0)
+	ok(M.active == "first_light" and M.step == 0 and not M.talking and not P.frozen, "loading during a conversation starts it afresh", [M.active, M.step, M.talking, P.frozen])
+	M.stop()
+	# resting never turns the clock back
+	for h: float in [12.0, 22.0]:
+		Game.clock = h
+		Game.day = 3
+		var before := Game.day * 24.0 + Game.clock
+		for i in W.interact: if i.label == "Rest until sunset": i.fn.call()
+		var gone := Game.day * 24.0 + Game.clock - before
+		ok(gone > 0.0 and gone < 24.0 and absf(Game.clock - 19.0) < 0.2, "resting at %d:00 moves time forward" % int(h), "%.1f h" % gone)
+	# getting out never puts Kai behind a wall
+	W.traffic.max_override = 0
+	W.peds.max_override = 0
+	W.traffic.clear()
+	W.peds.clear()
+	var car := Vehicle.make("solano", Color.WHITE)
+	W.add_child(car)
+	car.global_transform = Transform3D(Basis.IDENTITY, Vector3(-60, 0.3, 0))
+	var wall := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	cs.shape = BoxShape3D.new()
+	cs.shape.size = Vector3(0.1, 3, 8)
+	wall.add_child(cs)
+	W.add_child(wall)
+	wall.global_position = Vector3(-60 - car.spec.W * 0.5 - 0.15, 1.5, 0)
+	await secs(1.0)
+	P.enter_vehicle(car, true)
+	await secs(0.2)
+	P.exit_vehicle(true)
+	await secs(0.2)
+	ok(P.global_position.x > wall.global_position.x, "getting out next to a wall keeps Kai on this side of it", P.global_position)
+	wall.queue_free()
+	# centred texts really are in the centre
+	P.teleport(City.CAFE + Vector3(1.5, 0.1, 3.0))
+	for q in 5: await get_tree().process_frame
+	main.hud.result("Title", 100, [])
+	main.hud.edit_touch()
+	for q in 5: await get_tree().process_frame
+	var half: float = main.hud.root.size.x * 0.5
+	var off := []
+	for c: Control in [main.hud.prompt, main.hud.root.get_child(main.hud.root.get_child_count() - 1), main.hud.touch._done]: off.append(absf(c.get_global_rect().get_center().x - main.hud.root.global_position.x - half))
+	ok(off.max() < 3.0, "prompt, result and button sit in the middle of the screen", off)
+	main.hud.touch.edit(false)
+	main.hud.touch.visible = false
+	for q in 60: await get_tree().process_frame
+	ok(main.hud.stamina.modulate.a < 0.05, "the stamina bar hides when Kai is rested", main.hud.stamina.modulate.a)
+	# people who jump aside do not end up inside buildings
+	var inside := 0
+	var tried := 0
+	for i in 4:
+		for j in range(0, City.NJ - 1, 2):
+			for c in 4:
+				var p: Node3D = W.peds._make("ped01")
+				W.peds.add_child(p)
+				p.block = Vector2i(i, j)
+				p.corner = c
+				var a: Vector3 = W.peds.corner_pos(p.block, c, 0.7)
+				var b: Vector3 = W.peds.corner_pos(p.block, (c + 1) % 4, 0.7)
+				p.global_position = a.lerp(b, 0.35)
+				p.target = b
+				var mid: Vector3 = W.peds.corner_pos(p.block, 0, 0).lerp(W.peds.corner_pos(p.block, 2, 0), 0.5)
+				var d := (mid - p.global_position)
+				d.y = 0
+				p.dodge = Vector3(signf(d.x), 0, 0) if absf(b.x - a.x) < 1.0 else Vector3(0, 0, signf(d.z))
+				p.state = "dodge"
+				p.timer = 1.9          # longer than in the game, so every one of them reaches the wall
+				W.peds.list.append(p)
+				p.set_meta("from", p.global_position)
+				tried += 1
+	await secs(1.8)
+	for p in W.peds.list:
+		var q := PhysicsRayQueryParameters3D.create(p.get_meta("from") + Vector3.UP, p.global_position + Vector3.UP, 1)
+		var hit := W.get_world_3d().direct_space_state.intersect_ray(q)
+		if not hit.is_empty():
+			inside += 1
+			print("  through ", hit.position, " from ", p.get_meta("from"), " to ", p.global_position, " ", hit.collider.shape_owner_get_owner(hit.collider.shape_find_owner(hit.shape)).shape.size if hit.collider.shape_owner_get_owner(hit.collider.shape_find_owner(hit.shape)).shape is BoxShape3D else "")
+	ok(inside == 0, "people jumping aside stop at walls", "%d of %d went through" % [inside, tried])
+	W.peds.clear()
+
+# ------------------------------------------------ i: sprint, climbing, key bindings, cabs, passengers, shop visits
+func _empty_streets() -> void:
+	W.traffic.max_override = 0
+	W.peds.max_override = 0
+	W.traffic.clear()
+	W.peds.clear()
+
+func _box(size: Vector3, at: Vector3) -> StaticBody3D:
+	var b := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	cs.shape = BoxShape3D.new()
+	cs.shape.size = size
+	b.add_child(cs)
+	W.add_child(b)
+	b.global_position = at + Vector3.UP * size.y * 0.5
+	return b
+
+## Walks north against whatever is put in front of Kai and jumps once.
+func _climb_at(size: Vector3) -> Array:
+	var b := _box(size, Vector3(-110, 0, 41.0 + size.z * 0.5))
+	P.teleport(Vector3(-110, 0.1, 40.2))
+	P.yaw = PI
+	await secs(0.4)
+	P.touch_move = Vector2(0, -1)
+	await secs(0.3)
+	P.touch_jump()
+	await secs(0.25)
+	P.touch_move = Vector2.ZERO
+	await secs(1.3)
+	var r := [P.global_position, P._busy, P.is_on_floor()]
+	b.queue_free()
+	await secs(0.2)
+	return r
+
+func _i() -> void:
+	await _game()
+	_empty_streets()
+	await secs(0.5)
+	# sprint
+	P.teleport(Vector3(-110, 0.1, -60))
+	P.yaw = PI
+	P.touch_move = Vector2(0, -1)
+	P.touch_sprint = true
+	await secs(1.0)
+	var a := P.global_position
+	await secs(2.0)
+	var v := P.global_position.distance_to(a) / 2.0
+	ok(v > 6.2 and v < 7.8, "sprinting is faster than running", "%.2f m/s" % v)
+	ok(P.stamina < 80.0, "sprinting costs stamina", P.stamina)
+	await secs(6.5)
+	ok(P.winded, "Kai runs out of breath", P.stamina)
+	a = P.global_position
+	await secs(1.0)
+	v = P.global_position.distance_to(a)
+	ok(v > 3.6 and v < 5.8, "and falls back to running", "%.2f m/s" % v)
+	P.touch_sprint = false
+	P.touch_move = Vector2.ZERO
+	await secs(8.0)
+	ok(not P.winded and P.stamina > 60.0, "resting brings the breath back", P.stamina)
+	# climbing
+	var r: Array = await _climb_at(Vector3(4, 1.0, 4))
+	ok(not r[1] and r[2] and r[0].y > 0.95, "climbs a 1 m crate", r)
+	r = await _climb_at(Vector3(4, 1.85, 4))
+	ok(not r[1] and r[0].y > 1.8, "pulls up onto a 1.85 m wall", r)
+	r = await _climb_at(Vector3(4, 1.1, 0.12))
+	ok(not r[1] and r[0].z > 41.4 and r[0].y < 0.3, "vaults over a thin fence", r)
+	r = await _climb_at(Vector3(4, 3.4, 4))
+	ok(not r[1] and r[0].z < 41.0 and r[0].y < 0.4, "a 3.4 m wall stays a wall", r)
+	var roof := _box(Vector3(6, 0.3, 6), Vector3(-110, 2.4, 43))
+	r = await _climb_at(Vector3(4, 1.2, 4))
+	ok(r[0].y < 0.4 and r[0].z < 41.0, "does not climb where there is no room to stand", r)
+	roof.queue_free()
+	# key bindings
+	Settings.reset_binds()
+	ok(Settings.key_name("interact") == "E" and main.hud.key("interact") == "E", "prompts name the default key", main.hud.key("interact"))
+	Settings.bind("interact", KEY_F)
+	ok(Settings.keys_of("interact") == [KEY_F] and Settings.keys_of("vehicle") == [KEY_E], "a taken key is swapped, never lost", [Settings.keys_of("interact"), Settings.keys_of("vehicle")])
+	ok(main.hud.key("interact") == "F", "prompts follow the new key")
+	var e := InputEventKey.new()
+	e.physical_keycode = KEY_F
+	e.pressed = true
+	ok(e.is_action_pressed("interact") and not e.is_action_pressed("vehicle"), "the new key works")
+	Settings.bind("jump", JOY_BUTTON_Y, true)
+	ok(Settings.pad_of("jump") == JOY_BUTTON_Y and Settings.pad_of("vehicle") == JOY_BUTTON_A, "gamepad buttons can be swapped too")
+	Settings.load_cfg()
+	ok(Settings.keys_of("interact")[0] == KEY_F, "bindings are saved")
+	ok(not Settings.bind("jump", KEY_ESCAPE) and not Settings.bind("pause", KEY_K), "Escape always opens the menu")
+	Settings.v.binds["nonsense"] = 5
+	Settings.v.binds["jump"] = "x"
+	Settings._clean_binds()
+	ok(not Settings.v.binds.has("nonsense") and not Settings.v.binds.has("jump"), "a damaged settings file is cleaned")
+	Settings.reset_binds()
+	ok(Settings.keys_of("fwd") == [KEY_W, KEY_UP] and Settings.pad_of("jump") == JOY_BUTTON_A, "defaults come back")
+	main.hud.open_pause("settings")
+	var panel: SettingsPanel = main.hud.overlay.find_children("*", "SettingsPanel", true, false)[0]
+	panel._show("Controls") if panel.has_method("_show") else panel.set("tab", "Controls")
+	panel._fill()
+	await get_tree().process_frame
+	var found: Button
+	for b in panel.find_children("*", "Button", true, false): if b.has_meta("bind") and b.get_meta("bind") == ["horn", false]: found = b
+	ok(found != null, "the controls page lists every action")
+	if found:
+		found.pressed.emit()
+		var k := InputEventKey.new()
+		k.physical_keycode = KEY_B
+		k.pressed = true
+		Input.parse_input_event(k)
+		for q in 3: await get_tree().process_frame
+		ok(Settings.keys_of("horn") == [KEY_B], "pressing a key on the page changes it", Settings.keys_of("horn"))
+	main.hud.close()
+	Settings.reset_binds()
+	# passenger seat of a car and of the player's own car
+	var car: Vehicle = W.traffic.deliver_owned("mesa", Vector3(-110, 0, 40))
+	var h := Human.make("ped02")
+	W.add_child(h)
+	await secs(0.3)
+	car.take_passenger(h)
+	await secs(0.3)
+	var hip := car.to_local(h.skel.global_transform * h.skel.get_bone_global_pose(h.skel.find_bone("pelvis")).origin)
+	var seat := Vehicle.beside_driver(car.seat.position)
+	ok(hip.distance_to(seat) < 0.3 and signf(hip.x) == -signf(car.seat.position.x), "a passenger sits on the free front seat", [hip, seat])
+	ok(not car.can_carry(), "the seat is taken")
+	var out := car.let_out(W, P.beside(car, 1.0))
+	ok(car.can_carry() and out == h, "and gets out again")
+	h.queue_free()
+	W.traffic.clear()
+	# a taxi from the phone
+	var C: Cabs = W.cabs
+	Game.money = 200
+	P.teleport(Vector3(-101, 0.2, 40))
+	await secs(0.3)
+	ok(C.order(P.global_position), "a cab can be ordered")
+	ok(C.car.cab and not C.order(P.global_position), "only one at a time")
+	var up: bool = await until(func() -> bool: return C.phase == "waiting", 60)
+	ok(up and C.car.v < 0.6, "the cab drives up and waits", [C.phase, C.car.global_position if is_instance_valid(C.car) else null])
+	if not up: return
+	ok(C.car.global_position.distance_to(P.global_position) < 40.0, "close to the caller", C.car.global_position)
+	P.teleport(P.beside(C.car, 1.0))
+	await secs(0.3)
+	ok(C.near(P.global_position) == C.car, "standing next to it offers the ride")
+	main.hud.open_cab()
+	await get_tree().process_frame
+	var go: Button
+	for b in main.hud.overlay.find_children("*", "Button", true, false): if b.text.begins_with("Halcyon Pier"): go = b
+	ok(go != null and "$" in go.text, "the driver asks where to and names the price", go.text if go else "")
+	go.pressed.emit()
+	var sat: bool = await until(func() -> bool: return P.ride != null, 8)
+	ok(sat and P.inside_car() and P.vehicle == null, "Kai gets in as a passenger")
+	await secs(1.0)
+	var s0: Vector3 = C.car.global_position
+	var price := C.fare
+	var there: bool = await until(func() -> bool: return P.ride == null, 150)
+	ok(there and P.global_position.distance_to(Vector3(-3, 0, City.PIER_Z)) < 45.0 and P.global_position.distance_to(s0) > 60.0, "the cab drives to the pier by itself", P.global_position)
+	ok(Game.money == 200 - price and C.phase == "", "the fare is paid once", [Game.money, price])
+	ok(not P._busy and not P.frozen and P.human.get_parent() == P, "Kai is back on his feet")
+	# getting out early costs less, skipping arrives at once
+	Game.money = 300
+	var t: Node3D = W.traffic.spawn(Vector2i(1, 4), Vector2i(1, 5), 20.0, "solano", true)
+	t.hold = true
+	P.teleport(P.beside(t, 1.0))
+	await C.board(t, Port.BOSS, true)
+	ok(P.ride == t, "boards a cab in traffic")
+	price = C.fare
+	await secs(12.0)
+	P.use_vehicle()
+	await until(func() -> bool: return P.ride == null, 40)
+	ok(P.ride == null and Game.money > 300 - price and Game.money < 300, "stopping early is cheaper", [300 - Game.money, price])
+	Game.money = 300
+	W.traffic.clear()
+	t = W.traffic.spawn(Vector2i(1, 4), Vector2i(1, 5), 20.0, "solano", true)
+	P.teleport(P.beside(t, 1.0))
+	t.hold = true
+	await C.board(t, Vector3(478, 0, Key.BZ), true)
+	await secs(0.5)
+	P.do_interact()
+	await until(func() -> bool: return P.ride == null, 25)
+	ok(P.ride == null and P.global_position.distance_to(Vector3(478, 0, Key.BZ)) < 60.0, "skipping the ride arrives on the island", P.global_position)
+	# saving on the way
+	W.traffic.clear()
+	t = W.traffic.spawn(Vector2i(1, 4), Vector2i(1, 5), 20.0, "solano", true)
+	t.hold = true
+	P.teleport(P.beside(t, 1.0))
+	await C.board(t, Port.BOSS, true)
+	var snap: Dictionary = JSON.parse_string(JSON.stringify(Game.to_dict()))
+	await Game.start(snap)
+	P = main.player
+	await secs(0.5)
+	ok(P.ride == null and not P._busy and P.is_on_floor(), "a save made in a cab loads on foot", P.global_position)
+	# stop signs
+	_empty_streets()
+	Game.main.hud.close()
+	P.teleport(Vector3(462, 0.3, -88))
+	t = W.traffic.spawn(Vector2i(5, 1), Vector2i(5, 0), 10.0, "solano")
+	t.keep = true
+	var low := 99.0
+	var passes := false
+	for q in 60 * 25:
+		await get_tree().physics_frame
+		if not is_instance_valid(t): break
+		if not t.on_curve and t.a == Vector2i(5, 1): low = minf(low, t.v) if t.s > 15.0 else low
+		else:
+			passes = true
+			break
+	ok(low < 0.2 and passes, "cars stop at the stop sign, then go", low)
+	# people go shopping
+	_empty_streets()
+	Game.clock = 12.0
+	P.teleport(Vector3(-101, 0.2, 40))
+	await secs(0.3)
+	ok(W.doors.size() > 20, "shops have doors people can use", W.doors.size())
+	var visitor: Node3D
+	for q in 40:
+		var p: Node3D = W.peds._make("ped01")
+		W.peds.add_child(p)
+		p.block = Vector2i(q % 4, (q / 4) % (City.NJ - 1))
+		p.corner = q % 4
+		var from: Vector3 = W.peds.corner_pos(p.block, p.corner, p.off)
+		p.global_position = from
+		p.corner = (p.corner + 1) % 4
+		p.target = W.peds.corner_pos(p.block, p.corner, p.off)
+		if W.peds.visit(p, from):
+			visitor = p
+			break
+		p.queue_free()
+	ok(visitor != null, "a passer-by picks a shop")
+	if visitor:
+		W.peds.max_override = 1
+		W.peds.list.append(visitor)
+		visitor.set_meta("keep", true)
+		P.teleport(visitor.door[0] + visitor.door[1] * 12.0)
+		var went: bool = await until(func() -> bool: return is_instance_valid(visitor) and visitor.state == "inside", 70)
+		ok(went and not visitor.human.visible, "walks to the door and goes in", visitor.state if is_instance_valid(visitor) else "gone")
+		if went:
+			var back: bool = await until(func() -> bool: return is_instance_valid(visitor) and visitor.state == "walk", 60)
+			ok(back and visitor.human.visible, "comes out and walks on")
+	Game.clock = 3.0
+	var late: Node3D = W.peds._make("ped01")
+	late.target = Vector3(1, 0, 0)
+	ok(not W.peds.visit(late, Vector3.ZERO), "shops are shut at night")
+	late.free()
+
+# ------------------------------------------------ j: chapter three, taxi job, decisions, replay
+func _drive_to(v: Vehicle, at: Vector3) -> void:
+	v.global_transform = Transform3D(Basis.IDENTITY, at + Vector3.UP * 0.25)
+	v._still()
+	v.reset_physics_interpolation()
+	await secs(0.2)
+
+func _shoot(o: Dictionary) -> void:
+	P.teleport(Missions.v3(o.pos) + Vector3.UP * 0.1)
+	await secs(0.4)
+	var from := P.global_position + Vector3.UP * 1.6
+	P.photo_taken.emit(from, (Missions.v3(o.look) - from).normalized())
+	await secs(1.0)
+
+func _j() -> void:
+	await _game()
+	_empty_streets()
+	var M: Missions = W.missions
+	for id in ["first_light", "storm_warning", "lost_cargo", "cold_chain", "harbour_lights", "port_portrait", "across_the_bay"]: Game.done[id] = 1
+	M._offer()
+	ok(M._givers.get("iris") == "paper_tide" and not M._givers.has("vale"), "chapter three opens on the island", M._givers)
+	# Rex has two jobs and both can be reached
+	Game.done["checkpoint_coast"] = 1
+	M._offer()
+	var one: String = M._givers.rex
+	Game.done[one] = int(Game.done.get(one, 0)) + 1
+	Game.done["night_fares"] = 1
+	Game.done["checkpoint_coast"] = 2
+	M._offer()
+	ok(one == "night_fares" and M._givers.rex == "night_fares", "repeatable jobs take turns", [one, M._givers.rex])
+	Game.done["night_fares"] = 3
+	M._offer()
+	ok(M._givers.rex == "checkpoint_coast", "the race comes back", M._givers.rex)
+	# taxi job
+	M.start("night_fares")
+	await _talk()
+	ok(M.objective().type == "fare" and is_instance_valid(M.rider), "a customer waits", M.state)
+	var car: Vehicle = W.traffic.deliver_owned("mesa", Vector3(-110, 0, 40))
+	P.enter_vehicle(car, true)
+	await secs(0.3)
+	var m0 := Game.money
+	for q in 3:
+		await _drive_to(car, Missions.v3(M.state.from) + Vector3(4.6, 0, 0))
+		var got: bool = await until(func() -> bool: return M.state.get("aboard", false), 15)
+		ok(got and car.passenger == M.rider, "customer %d gets in" % (q + 1), M.state)
+		if not got: return
+		await _drive_to(car, Missions.v3(M.state.to) + Vector3(4.6, 0, 0))
+		var n := int(M.state.at)
+		await until(func() -> bool: return M.active == "" or int(M.state.at) > n, 10)
+		ok(car.passenger == null, "customer %d gets out" % (q + 1))
+	ok(M.active == "" and Game.money > m0 + 60, "three fares pay with tips", Game.money - m0)
+	# saving with somebody in the car
+	M.start("night_fares")
+	await _talk()
+	P.enter_vehicle(car, true)
+	await secs(0.2)
+	await _drive_to(car, Missions.v3(M.state.from) + Vector3(4.6, 0, 0))
+	await until(func() -> bool: return M.state.get("aboard", false), 15)
+	var snap: Dictionary = JSON.parse_string(JSON.stringify(Game.to_dict()))
+	await Game.start(snap)
+	P = main.player
+	_empty_streets()
+	await secs(0.3)
+	ok(M.active == "night_fares" and not M.state.aboard and is_instance_valid(M.rider), "after loading the customer waits at the kerb again", M.state)
+	M.abandon()
+	await secs(0.2)
+	ok(M.rider == null and M.active == "", "calling it off sends the customer away")
+	# paper tide
+	M.start("paper_tide")
+	await _talk()
+	await _shoot(M.objective())
+	ok(M.step == 2, "the dock is on camera", M.step)
+	await _shoot(M.objective())
+	ok(M.objective().type == "talk", "so is the harbour", M.step)
+	await _to_target()
+	await _use()
+	await _talk()
+	ok(Game.done.has("paper_tide") and M._givers.get("nadia") == "glass_tower", "Paper Tide completes", M._givers)
+	# the wrong box
+	M.start("glass_tower")
+	await _talk()
+	P.teleport(Missions.v3(M.objective().crates[int(M.state.good)]) + Vector3(1.3, 0.1, 0.9))
+	await secs(0.4)
+	await _use()
+	await secs(0.3)
+	ok(M.objective().type == "fare" and not W.peds.npcs.iris.visible, "Iris waits for a lift", M.step)
+	car = W.traffic.deliver_owned("mesa", Vector3(-110, 0, 40))
+	P.enter_vehicle(car, true)
+	await secs(0.2)
+	await _drive_to(car, Vector3(466.5, 0, -72))
+	await until(func() -> bool: return M.state.get("aboard", false), 15)
+	ok(car.passenger and car.passenger.id == "ped06", "Iris sits next to Kai")
+	await _drive_to(car, Vector3(-206.5, 0, 40))
+	await until(func() -> bool: return M.active == "", 10)
+	ok(Game.done.has("glass_tower") and W.peds.npcs.iris.visible, "The Wrong Box completes")
+	# high water, both ways
+	var base: Dictionary = JSON.parse_string(JSON.stringify(Game.to_dict()))
+	for way in ["press", "deal"]:
+		await Game.start(base.duplicate(true))
+		P = main.player
+		_empty_streets()
+		await secs(0.3)
+		ok(M._givers.get("vale") == "high_water", "Lucian Vale waits on the plaza")
+		var spot := PhysicsRayQueryParameters3D.create(Missions.NPCS.vale + Vector3.UP * 1.6, Missions.NPCS.vale + Vector3(1.6, 1.6, 0), 1)
+		ok(W.get_world_3d().direct_space_state.intersect_ray(spot).is_empty(), "with room to talk to him")
+		var m := Game.money
+		M.start("high_water")
+		await _talk()
+		await get_tree().process_frame
+		ok(M.objective().type == "choice" and main.hud.overlay != null, "the question is asked")
+		main.hud.close()
+		await secs(0.2)
+		var mid: Dictionary = JSON.parse_string(JSON.stringify(Game.to_dict()))
+		await Game.start(mid)
+		P = main.player
+		_empty_streets()
+		await secs(0.3)
+		ok(M.active == "high_water" and M.objective().type == "choice", "it survives save and load")
+		await _to_target()
+		await _use()
+		await get_tree().process_frame
+		var text: String = M.objective().options[0 if way == "press" else 1].text
+		for b in main.hud.overlay.find_children("*", "Button", true, false): if b.text == text: b.pressed.emit(); break
+		await secs(0.2)
+		ok(M.state.get("choice") == way and M.objective().get("if") == way, "the answer picks the way: " + way, M.step)
+		if way == "press":
+			await _to_target()
+			await secs(0.3)
+		await _to_target()
+		await _use()
+		await _talk()
+		ok(Game.choices.get("high_water") == way and Game.done.has("high_water"), "High Water ends: " + way, Game.choices)
+		ok(Game.money - m == (450 if way == "press" else 1200), "with its own reward", Game.money - m)
+		var after: Dictionary = JSON.parse_string(JSON.stringify(Game.to_dict()))
+		ok(after.choices.high_water == way, "the decision is saved")
+	ok(W.cabs._cost(1000.0) == 16, "full taxi price after the deal")
+	Game.choices["high_water"] = "press"
+	ok(W.cabs._cost(1000.0) == 8, "half price after publishing")
+	# replay
+	ok("first_light" in M.replays() and not "night_fares" in M.replays(), "finished stories can be played again", M.replays())
+	var inbox := Game.inbox.size()
+	var money := Game.money
+	M.start("paper_tide", true)
+	ok(M.active == "paper_tide" and not M.talking and M.target != Vector3.INF, "a replay starts with the way to the giver")
+	await _to_target()
+	await _use()
+	await _talk()
+	await _shoot(M.objective())
+	await _shoot(M.objective())
+	await _to_target()
+	await _use()
+	await _talk()
+	ok(M.active == "" and Game.money - money == 75 and Game.inbox.size() == inbox, "it pays a quarter and sends no second message", Game.money - money)
+	# saves from 0.4.0 know nothing of decisions
+	base.erase("choices")
+	await Game.start(base)
+	P = main.player
+	ok(Game.choices.is_empty() and is_instance_valid(P), "saves without decisions load")

@@ -20,6 +20,7 @@ var unit := UI.over("", 14, UI.MUTE)
 var car_name := UI.over("", 15, UI.SAND)
 var gauge := Control.new()
 var energy := ProgressBar.new()
+var stamina := ProgressBar.new()
 var line_who := UI.over("", 15, UI.SUN)
 var line := UI.over("", 21, UI.SAND, "Inter_400")
 var bars := Control.new()
@@ -88,6 +89,11 @@ func _build_play() -> void:
 	energy.show_percentage = false
 	energy.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	left.add_child(energy)
+	stamina.custom_minimum_size = Vector2(176, 5)
+	stamina.show_percentage = false
+	stamina.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stamina.add_theme_stylebox_override("fill", UI.box(UI.TEAL, 3))
+	left.add_child(stamina)
 	play.add_child(left)
 	left.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	left.offset_left = 24 + s.x
@@ -124,6 +130,8 @@ func _build_play() -> void:
 	play.add_child(prompt)
 	prompt.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	prompt.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	prompt.offset_left = 0        # without these the panel keeps its old place at the left edge
+	prompt.offset_right = 0
 	prompt.offset_top = -128
 	prompt.offset_bottom = -84
 	gauge.custom_minimum_size = Vector2(210, 150)
@@ -167,6 +175,8 @@ func _process(dt: float) -> void:
 	street.text = tr(City.place(P.global_position))
 	district.text = tr(City.district(P.global_position))
 	energy.value = Game.energy
+	stamina.value = P.stamina
+	stamina.modulate = Color(Color(1, 0.5, 0.4) if P.winded else Color.WHITE, move_toward(stamina.modulate.a, 0.0 if P.stamina > 99.5 else 1.0, dt * 4.0))
 	if ms.active != "":
 		obj_t.text = tr(Missions.DATA[ms.active].title)
 		obj.text = ms.hud_text()
@@ -183,10 +193,13 @@ func _process(dt: float) -> void:
 		var ship := P.vehicle as Boat
 		if ship and (ship.aground or ship.global_basis.y.y < 0.4): t = "[%s]  %s" % [key("reset_car"), tr("Refloat the boat")]
 		elif P.vehicle.global_basis.y.y < 0.4: t = "[%s]  %s" % [key("reset_car"), tr("Flip the car")]
+	elif P.ride:
+		if not Game.world.cabs.car or not Game.world.cabs.car.hold: t = "%s   [%s] %s   [%s] %s" % [Game.world.cabs.text(), key("interact"), tr("Skip the ride"), key("vehicle"), tr("Get out")]
 	elif not P.current_interact.is_empty(): t = "[%s]  %s" % [key("interact"), tr(P.current_interact.label)]
 	else:
 		var v := P.nearest_vehicle()
-		if v: t = "[%s]  %s %s" % [key("vehicle"), tr("Board") if v is Boat else tr("Drive"), v.spec.name]
+		if Game.world.cabs.near(P.global_position): t = "[%s]  %s" % [key("vehicle"), tr("Take the taxi")]
+		elif v: t = "[%s]  %s %s" % [key("vehicle"), tr("Board") if v is Boat else tr("Drive"), v.spec.name]
 	_prompt_text = t
 	prompt.visible = t != ""
 	prompt_l.text = t
@@ -202,8 +215,8 @@ func _process(dt: float) -> void:
 func key(a: String) -> String:
 	if Settings.touch_ui(): return {"interact": tr("Tap"), "vehicle": tr("Tap"), "reset_car": tr("Tap")}.get(a, "")
 	if not Input.get_connected_joypads().is_empty() and _pad:
-		return {"interact": "X", "vehicle": "Y", "reset_car": "◄"}.get(a, "")
-	return {"interact": "E", "vehicle": "F", "reset_car": "R"}.get(a, "")
+		return Settings.pad_name(a)
+	return Settings.key_name(a)
 var _pad := false
 var _want_capture := true
 
@@ -269,7 +282,7 @@ func _draw_photo() -> void:
 	photo.draw_string_outline(f, r.position + Vector2(14, 30), "%.1fx   %s" % [Game.player.zoom, Game.clock_text()], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 5, Color(0, 0, 0, 0.7))
 	photo.draw_string(f, r.position + Vector2(14, 30), "%.1fx   %s" % [Game.player.zoom, Game.clock_text()], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, c)
 	if Settings.touch_ui(): return
-	var h := tr("Click: take photo   Wheel: zoom   C: put away")
+	var h := "%s   %s: %s" % [tr("Click: take photo   Wheel: zoom"), key("photo"), tr("put away")]
 	photo.draw_string_outline(f, Vector2(0, r.end.y - 14), h, HORIZONTAL_ALIGNMENT_CENTER, s.x, 14, 5, Color(0, 0, 0, 0.7))
 	photo.draw_string(f, Vector2(0, r.end.y - 14), h, HORIZONTAL_ALIGNMENT_CENTER, s.x, 14, c)
 
@@ -332,6 +345,8 @@ func result(title: String, reward: int, notes: Array) -> void:
 	root.add_child(v)
 	v.set_anchors_preset(Control.PRESET_CENTER)
 	v.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	v.offset_left = 0
+	v.offset_right = 0
 	v.offset_top = -190
 	for l in [UI.over(title, 54, UI.SAND, "Oswald_500"), UI.over(tr("Mission complete") + "   $%d" % reward, 22, UI.SUN)]:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -394,7 +409,7 @@ func open_phone(app := "") -> void:
 	var p := Phone.new()
 	p.first = app
 	_open(p)
-	Game.player.phone_out = Game.player.vehicle == null
+	Game.player.phone_out = not Game.player.inside_car()
 
 func open_map() -> void:
 	var c := _dim(0.7)
@@ -484,6 +499,66 @@ func slots(v: Control, save: bool) -> void:
 				Game.start(Saves.read(s)))
 		b.disabled = d.is_empty() and not save
 		v.add_child(b)
+
+func _card(title: String) -> VBoxContainer:
+	var c := _dim(0.35)
+	_open(c)
+	var p := PanelContainer.new()
+	c.add_child(p)
+	p.anchor_left = 0.5; p.anchor_right = 0.5; p.anchor_top = 0.08; p.anchor_bottom = 0.94
+	p.offset_left = -300; p.offset_right = 300
+	var v := UI.vbox(10)
+	p.add_child(v)
+	v.add_child(UI.label(title, 32, UI.SAND, "Oswald_500"))
+	return v
+
+## Where should the cab go? Prices follow the real distance by road.
+func open_cab() -> void:
+	var C: Cabs = Game.world.cabs
+	var cab := C.near(Game.player.global_position)
+	if cab == null: return
+	cab.hold = true
+	cab.keep = true
+	var v := _card(tr("Taxi"))
+	v.get_parent().tree_exiting.connect(func() -> void:
+		if is_instance_valid(cab) and C.phase != "riding" and is_instance_valid(Game.player) and Game.player.ride == null:
+			cab.hold = false
+			cab.keep = C.car == cab)
+	v.add_child(UI.label(tr("Where to?"), 16, UI.MUTE))
+	var list := UI.vbox(6)
+	var to: Array = []
+	var ms: Missions = Game.world.missions
+	if ms.waypoint != Vector3.INF: to.append([tr("Your waypoint"), ms.waypoint])
+	if ms.target != Vector3.INF: to.append([tr("Mission marker"), ms.target])
+	for q in Cabs.PLACES: to.append([tr(q[0]), q[1]])
+	for q in to:
+		if q[1].distance_to(Game.player.global_position) < 60.0: continue
+		var cost := C.price(cab, q[1])
+		if cost == 0: continue
+		var b := UI.button("%s   $%d" % [q[0], cost], func() -> void:
+			C.board(cab, q[1])
+			close())
+		b.disabled = cost > Game.money
+		list.add_child(b)
+	v.add_child(UI.scroll(list))
+	v.add_child(UI.button(tr("Leave"), close))
+	UI.focus_first(v)
+
+## A decision in the story. Closing the card is allowed: the person is still there to answer.
+func open_choice(o: Dictionary, done: Callable) -> void:
+	var v := _card(tr(o.title))
+	var q := UI.label(tr(o.question), 17)
+	q.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(q)
+	for a in o.options:
+		var b := UI.button(tr(a.text), func() -> void:
+			close()
+			done.call(a.id))
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.custom_minimum_size.y = 76
+		v.add_child(b)
+	v.add_child(UI.button(tr("Think about it"), close))
+	UI.focus_first(v)
 
 func edit_touch() -> void:
 	close()

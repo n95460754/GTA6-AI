@@ -1,8 +1,8 @@
 class_name Phone
 extends Control
 ## Kai's phone: every app is functional and reads live game state.
-const APPS := ["Messages", "Contacts", "Map", "Places", "Missions", "Camera", "Gallery", "Music", "Calendar", "Valet", "Settings"]
-const TINT := [Color(0.30, 0.75, 0.45), Color(0.35, 0.60, 0.95), Color(0.25, 0.72, 0.70), Color(0.95, 0.45, 0.35), Color(0.95, 0.65, 0.25), Color(0.55, 0.57, 0.62), Color(0.85, 0.40, 0.62), Color(0.62, 0.42, 0.92), Color(0.92, 0.92, 0.94), Color(0.20, 0.45, 0.62), Color(0.45, 0.47, 0.52)]
+const APPS := ["Messages", "Contacts", "Map", "Places", "Missions", "Camera", "Gallery", "Music", "Calendar", "Valet", "Taxi", "Settings"]
+const TINT := [Color(0.30, 0.75, 0.45), Color(0.35, 0.60, 0.95), Color(0.25, 0.72, 0.70), Color(0.95, 0.45, 0.35), Color(0.95, 0.65, 0.25), Color(0.55, 0.57, 0.62), Color(0.85, 0.40, 0.62), Color(0.62, 0.42, 0.92), Color(0.92, 0.92, 0.94), Color(0.20, 0.45, 0.62), Color(0.95, 0.72, 0.15), Color(0.45, 0.47, 0.52)]
 var first := ""
 var frame := PanelContainer.new()
 var body := UI.vbox(10)
@@ -72,7 +72,7 @@ func open(app: String) -> void:
 		"Camera":
 			var P: Player = Game.player
 			hud.close()
-			if P.vehicle: Game.toast.emit("Get out of the car first")
+			if P.inside_car(): Game.toast.emit("Get out of the car first")
 			else: P.set_photo(true)
 			return
 	var l := _title(app)
@@ -111,6 +111,26 @@ func open(app: String) -> void:
 					_text(l, tr(d.title), 18, UI.SAND, "Inter_700")
 					_text(l, tr(d.desc), 14, UI.MUTE)
 					l.add_child(UI.button(tr("Directions"), func() -> void: _go(Missions.v3(d.pos))))
+			if ms.active == "" and not ms.replays().is_empty():
+				_text(l, tr("Play again"), 20, UI.SUN, "Oswald_500")
+				_text(l, tr("Finished stories pay a quarter of the reward."), 13, UI.MUTE)
+				for id: String in ms.replays():
+					l.add_child(UI.button(tr(Missions.DATA[id].title), func() -> void:
+						hud.close()
+						ms.start(id, true)))
+		"Taxi":
+			var C: Cabs = Game.world.cabs
+			_text(l, tr("A cab picks you up at the nearest road. You pay when you arrive."), 14, UI.MUTE)
+			if C.phase == "":
+				l.add_child(UI.button(tr("Call a cab"), func() -> void:
+					if Game.player.inside_car(): Game.toast.emit("Get out of the car first")
+					elif C.order(Game.player.global_position): hud.close()))
+			elif C.phase == "riding": _text(l, C.text(), 16, UI.SUN)
+			else:
+				_text(l, tr("Your cab is here") if C.phase == "waiting" else tr("A cab is on its way"), 16, UI.SUN)
+				l.add_child(UI.button(tr("Cancel the cab"), func() -> void:
+					C.release()
+					open("Taxi")))
 		"Gallery": _gallery(l)
 		"Music":
 			for i in Audio.TRACKS.size():
@@ -128,7 +148,7 @@ func open(app: String) -> void:
 			_text(l, tr("Your cars are brought to the nearest free kerb."), 14, UI.MUTE)
 			for id in Game.owned:
 				l.add_child(UI.button(Vehicle.SPECS[id].name, func() -> void:
-					if Game.player.vehicle: Game.toast.emit("Get out of the car first")
+					if Game.player.inside_car(): Game.toast.emit("Get out of the car first")
 					else:
 						Game.world.traffic.deliver_owned(id, Game.player.global_position)
 						Game.toast.emit("Your car is parked nearby")))
@@ -139,6 +159,9 @@ func _call(who: String) -> void:
 	var t := {"Nadia": "Coffee's hot, chairs are out. Come by whenever you like.", "Rex": "If it rattles, bring it in. If it doesn't, drive it harder.", "Marisol": "Harbour office. If it floats, it's my problem.", "Tomas": "Speak up! The gulls are louder than you.", "Iris": "Can't talk, glue on both hands. Come over!"}
 	if a == "first_light": t.merge({"Nadia": "Golden hour starts around half past six. Don't be late!", "Rex": "Lens is on the bench. I'm not going anywhere."}, true)
 	elif a == "storm_warning": t.merge({"Nadia": "Get them off the sand first, talk later!", "Rex": "Staying indoors. You should too."}, true)
+	match Game.choices.get("high_water", ""):
+		"press": t.merge({"Nadia": "Half the city is reading our bay over breakfast. My tables are full!", "Iris": "The dock is ours. I'm hanging a new lantern for you."}, true)
+		"deal": t.merge({"Nadia": "The café is safe. I just wish the whole bay was.", "Iris": "There's a gate on the far dock now. I walk around it every morning."}, true)
 	Audio.ui("notify", -8)
 	Game.toast.emit("%s: %s" % [tr(who), tr(t[who])])
 

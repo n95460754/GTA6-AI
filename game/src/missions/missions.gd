@@ -7,7 +7,7 @@ signal completed(id: String, reward: int)
 signal failed(id: String, reason: String)
 signal line_shown(who: String, text: String)
 
-const NPCS := {"nadia": Vector3(-22.4, 0.15, 25.0), "rex": Vector3(-128.4, 0.17, -131.5), "marisol": Vector3(-21.6, 0.15, 433.0), "tomas": Vector3(31.0, 0.15, 590.0), "iris": Key.IRIS}
+const NPCS := {"nadia": Vector3(-22.4, 0.15, 25.0), "rex": Vector3(-128.4, 0.17, -131.5), "marisol": Vector3(-21.6, 0.15, 433.0), "tomas": Vector3(31.0, 0.15, 590.0), "iris": Key.IRIS, "vale": Vector3(-226.0, 0.15, 38.0)}
 const FACING := {"iris": PI / 2}
 const FINALE := "harbour_lights"
 const DROPS := [["Sol & Salt", -15.0, 24.0], ["Halcyon Pier", -5.5, 140.0], ["Threadline", -115.0, 62.0], ["Central Plaza", -215.0, 52.0], ["Cypress Grove", -315.0, 152.0], ["Rex's Garage", -105.5, -128.0]]
@@ -23,6 +23,8 @@ var target_r := 2.0
 var waypoint := Vector3.INF  ## player-chosen map pin
 var cinema := Camera3D.new()
 var _advance := false
+var _run := 0                ## changes whenever a mission starts, ends or is loaded, so an old conversation knows it is over
+var rider: Human             ## person being picked up or driven
 var _people: Array = []
 var _points: Array = []      ## active interact entries owned by missions
 var _marker: MeshInstance3D
@@ -59,6 +61,9 @@ func _ready() -> void:
 
 ## Called once the player exists.
 func begin(saved := {}) -> void:
+	_run += 1
+	talking = false
+	_drop_rider()
 	_clear()
 	active = ""
 	if not Game.player.photo_taken.is_connected(_on_photo): Game.player.photo_taken.connect(_on_photo)
@@ -82,6 +87,8 @@ func to_dict() -> Dictionary:
 	return {"id": active, "step": step, "t": mission_t, "state": state} if active != "" else {}
 
 func stop() -> void:
+	_run += 1
+	_drop_rider()
 	_clear()
 	active = ""
 	talking = false
@@ -150,20 +157,23 @@ func _offer() -> void:
 	for id in DATA:
 		if available(id):
 			var g: String = DATA[id].giver
-			# story missions take priority over repeatable ones
-			if not by.has(g) or DATA[by[g]].get("repeat", false): by[g] = id
+			# story missions first, then the repeatable job done least often, so jobs take turns
+			var rep: bool = DATA[id].get("repeat", false)
+			if not by.has(g) or (DATA[by[g]].get("repeat", false) and (not rep or int(Game.done.get(id, 0)) < int(Game.done.get(by[g], 0)))): by[g] = id
 	_givers = by
 	for g in by:
 		var id: String = by[g]
 		var off := Vector3(1.5, 0, 0)
 		_points.append(Game.world.add_interact(v3(DATA[id].pos) + off, 2.4, "%s: %s" % [tr(DATA[id].title), tr("start mission")], start.bind(id), func() -> bool: return not talking and active == ""))
 
-func start(id: String) -> void:
+## replay: a finished story mission is played again from the phone, for a quarter of the pay.
+func start(id: String, replay := false) -> void:
 	if active != "" or not DATA.has(id): return
+	_run += 1
 	_clear()
 	active = id
 	step = 0
-	state = {}
+	state = {"replay": true} if replay else {}
 	mission_t = 0.0
 	if DATA[id].has("weather"):
 		Game.set_weather(DATA[id].weather)
@@ -175,7 +185,7 @@ func start(id: String) -> void:
 	Game.hud.banner(tr(DATA[id].title), tr(DATA[id].desc))
 	Audio.ui("notify")
 	_enter_step(false)
-	if objective().type == "talk": _talk()
+	if objective().type == "talk" and not replay: _talk()
 
 func _car_health() -> float:
 	return Game.player.vehicle.health if Game.player and Game.player.vehicle else 100.0
@@ -185,7 +195,7 @@ func _enter_step(restored: bool) -> void:
 	var o := objective()
 	if not restored:
 		var keep := {}
-		for k in ["low", "missed", "cargo"]: if state.has(k): keep[k] = state[k]
+		for k in ["low", "missed", "cargo", "replay", "choice"]: if state.has(k): keep[k] = state[k]
 		state = keep
 	target = Vector3.INF
 	target_r = float(o.get("r", 1.2))
@@ -218,7 +228,14 @@ func _enter_step(restored: bool) -> void:
 				state.left_t = float(o.limit)
 			for q in Port.BEACONS.size(): if not _has(state.lit, q): _offer_beacon(q)
 		"arrival": _arrival.call_deferred()
-		"goto": target = v3(o.pos)
+		"goto":
+			target = v3(o.pos)
+			if o.has("limit") and not state.has("left_t"): state.left_t = float(o.limit)
+		"choice":
+			target = v3(o.pos) + Vector3(1.4, 0, 0)
+			_points.append(Game.world.add_interact(target, 2.4, tr(o.text), func() -> void: Game.hud.open_choice(o, choose), func() -> bool: return not talking))
+			if not restored: Game.hud.open_choice.call_deferred(o, choose)
+		"fare": _next_fare(o)
 		"photo": target = v3(o.pos)
 		"warn":
 			if not state.has("left"):
@@ -313,7 +330,7 @@ func _next_drop(o: Dictionary) -> void:
 ## The Blue Heron follows the beacons into port.
 func _arrival() -> void:
 	if talking: return
-	var id := active
+	var run := _run
 	var P: Player = Game.player
 	var ship: Node3D = Game.world.ship
 	if P.vehicle: P.exit_vehicle(true)
@@ -336,7 +353,7 @@ func _arrival() -> void:
 		cinema.look_at_from_position(Vector3(86, 3.5, 398).lerp(Vector3(76, 6.0, 408), smoothstep(0.0, 1.0, k)), ship.position + Vector3(-3, 11, -50), Vector3.UP)
 		if k > 0.45 and t - get_process_delta_time() <= T * 0.45: Audio.at("horn", Port.SHIP, 6, 0.42)
 		await get_tree().process_frame
-		if not is_inside_tree() or active != id: return
+		if not is_inside_tree() or run != _run: return
 		t += get_process_delta_time()
 	Game.hud.hide_line()
 	Game.hud.cinema(false)
@@ -395,7 +412,7 @@ func _talk() -> void:
 	P.rotation.y = atan2(away.x, away.z)
 	P.reset_physics_interpolation()
 	npc.rotation.y = atan2(-away.x, -away.z)
-	var id := active
+	var run := _run
 	Game.hud.cinema(true)
 	for l in o.lines:
 		var kai: bool = l[0] == "Kai"
@@ -408,7 +425,7 @@ func _talk() -> void:
 		var t := 1.6 + String(l[1]).length() * 0.062
 		while t > 0.0 and not _advance:
 			await get_tree().process_frame
-			if not is_inside_tree() or active != id: return
+			if not is_inside_tree() or run != _run: return
 			t -= get_process_delta_time()
 	Game.hud.hide_line()
 	Game.hud.cinema(false)
@@ -461,7 +478,13 @@ func _process(dt: float) -> void:
 			target_r = 1.2
 			if target == Vector3.INF: _next()
 			elif state.left_t < 0.0: fail("The ship had to turn back")
+		"fare": _fare(o, P, dt)
 		"goto":
+			if o.has("limit"):
+				state.left_t -= dt
+				if state.left_t < 0.0:
+					fail("Out of time")
+					return
 			if _flat(P.global_position, target) < target_r and (P.vehicle or not o.get("vehicle", false)) and (P.vehicle is Boat or not o.get("boat", false)): _next()
 		"photo": target = v3(o.pos) if _golden(o) else v3(o.wait_pos)
 		"warn":
@@ -528,6 +551,133 @@ func _haul(o: Dictionary, P: Player, dt: float) -> void:
 				Game.toast.emit("Crate unloaded")
 				_next_drop(o)
 
+## The player answers a question. The answer picks which of the later objectives happen.
+func choose(id: String) -> void:
+	if active == "" or objective().type != "choice": return
+	for q in objective().options:
+		if q.id == id:
+			state.choice = id
+			_next()
+			return
+
+func replays() -> Array:
+	return DATA.keys().filter(func(id: String) -> bool: return Game.done.has(id) and not DATA[id].get("repeat", false))
+
+static func _can_drive(P: Player) -> bool: return P.vehicle != null and not P.vehicle is Boat and P.vehicle.can_carry()
+
+func _drop_rider() -> void:
+	if is_instance_valid(rider):
+		var v := rider.get_parent() as Vehicle
+		if v: v.passenger = null
+		rider.queue_free()
+	rider = null
+
+func _kerb() -> Array:
+	var i := randi_range(0, 3)
+	return [City.AV[i] - 8.6, 0.15, City.ST[randi_range(1, City.NJ - 3)] + randf_range(32, 68)]
+
+## Someone waits at the kerb. With fixed places it is a person from the story, otherwise a random customer.
+func _next_fare(o: Dictionary) -> void:
+	_drop_rider()
+	if not state.has("at"): state.at = 0
+	# a passenger is never saved sitting in a car: after loading they wait where they got in
+	state.aboard = false
+	state.stop = 0.0
+	state.erase("left_t")
+	if not state.has("from"):
+		if o.has("from"):
+			state.from = o.from
+			state.to = o.to
+		else:
+			var P: Vector3 = Game.player.global_position
+			for q in 60:
+				state.from = _kerb()
+				if _flat(P, v3(state.from)) > 60.0 and _flat(P, v3(state.from)) < 330.0: break
+			for q in 60:
+				state.to = _kerb()
+				var d := _flat(v3(state.from), v3(state.to))
+				if d > 220.0 and d < 560.0: break
+			state.who = "ped0%d" % randi_range(1, 9)
+	if o.has("npc") and is_instance_valid(Game.world.peds.npcs.get(o.npc)): Game.world.peds.npcs[o.npc].visible = false
+	rider = Human.make(String(state.get("who", o.get("who", "ped01"))))
+	add_child(rider)
+	rider.global_position = v3(state.from)
+	rider.rotation.y = -PI / 2
+	rider.play("wave")
+	target = v3(state.from)
+	target_r = 5.0
+
+func _fare(o: Dictionary, P: Player, dt: float) -> void:
+	if not is_instance_valid(rider):          # the car was towed away or destroyed with the passenger's seat
+		if state.get("aboard", false): fail("Your passenger is gone")
+		else: _next_fare(o)
+		return
+	if state.get("boarding", false): return
+	if not state.aboard:
+		target = v3(state.from)
+		var here := _can_drive(P) and _flat(P.vehicle.global_position, target) < 8.0 and P.vehicle.linear_velocity.length() < 1.0
+		state.stop = state.stop + dt if here else 0.0
+		if state.stop > 0.4: _pick_up(o, P.vehicle)
+		return
+	var car := rider.get_parent() as Vehicle
+	if car == null or car.health <= 0.0 or car.in_water:
+		fail("The car is out of action")
+		return
+	if state.has("left_t"):
+		state.left_t -= dt
+		if state.left_t < 0.0:
+			fail("Your passenger ran out of patience")
+			return
+	target = v3(state.to) if P.vehicle == car else car.global_position
+	state.stop = state.stop + dt if P.vehicle == car and _flat(car.global_position, target) < 9.0 and car.linear_velocity.length() < 1.0 else 0.0
+	if state.stop < 0.5: return
+	var h := car.let_out(self, P.beside(car, 1.0))
+	Audio.at("door", h.global_position)
+	h.play("wave")
+	rider = null
+	get_tree().create_timer(4.0).timeout.connect(func() -> void: if is_instance_valid(h): h.queue_free())
+	state.at = int(state.at) + 1
+	if not o.has("from"):
+		var tip := int(clampf(state.get("left_t", 0.0), 0.0, 40.0) * 0.5) + int(maxf(0.0, car.health - 90.0))
+		state.bonus = int(state.get("bonus", 0)) + tip
+		Audio.ui("cash", -12)
+	if int(state.at) >= int(o.get("count", 1)): _next()
+	else:
+		for k in ["from", "to", "who"]: state.erase(k)
+		_next_fare(o)
+
+func _pick_up(o: Dictionary, car: Vehicle) -> void:
+	var run := _run
+	state.boarding = true
+	var h := rider
+	var at := h.global_position
+	h.locomote(2.6)
+	var tw := h.create_tween()
+	for p in Player.door_path(car, at, 1.0):
+		var d: Vector3 = p - at
+		if d.length() > 0.05:
+			tw.tween_callback(func() -> void: h.rotation.y = atan2(-d.x, -d.z))
+			tw.tween_property(h, "global_position", p, d.length() / 2.6)
+		at = p
+	tw.tween_interval(0.05)
+	await tw.finished
+	if not is_inside_tree() or run != _run or not is_instance_valid(h): return
+	state.boarding = false
+	state.stop = 0.0
+	if not is_instance_valid(car) or not car.can_carry() or _flat(car.global_position, h.global_position) > 3.4:      # driven off without them
+		h.play("wave")
+		h.global_position = v3(state.from)
+		return
+	Audio.at("door", h.global_position)
+	car.take_passenger(h)
+	state.aboard = true
+	if o.has("pace"):
+		var L := 0.0
+		var r := City.route(v3(state.from), v3(state.to))
+		for q in range(1, r.size()): L += r[q].distance_to(r[q - 1])
+		state.left_t = L / float(o.pace) + 30.0
+	target = v3(state.to)
+
 ## The scanner beeps faster the closer Kai gets to the right crate.
 func _scan(o: Dictionary, dt: float) -> void:
 	var P: Vector3 = Game.player.global_position
@@ -554,13 +704,16 @@ func _on_photo(from: Vector3, dir: Vector3) -> void:
 	elif look and dir.dot((v3(o.look) - from).normalized()) < 0.90: Game.toast.emit("Point the camera at the subject")
 	elif not look and dir.dot(Game.world._sun_dir) < 0.86: Game.toast.emit("Point the camera at the sun")
 	else:
+		var run := _run
+		var at := step
 		await get_tree().create_timer(0.6).timeout
-		if active != "" and objective().type == "photo": _next()
+		if is_inside_tree() and run == _run and step == at: _next()       # two quick photos count once
 
 static func _flat(a: Vector3, b: Vector3) -> float: return Vector2(a.x - b.x, a.z - b.z).length()
 
 func _next() -> void:
 	step += 1
+	while step < DATA[active].objectives.size() and DATA[active].objectives[step].get("if", state.get("choice")) != state.get("choice"): step += 1      # belongs to the other outcome
 	if step >= DATA[active].objectives.size(): _complete()
 	else: _enter_step(false)
 
@@ -568,14 +721,21 @@ func _complete() -> void:
 	var id := active
 	var d: Dictionary = DATA[id]
 	var sum := int(d.reward) + int(state.get("bonus", 0))
+	var end: Dictionary = d.get("outcomes", {}).get(state.get("choice", ""), {})
+	sum += int(end.get("reward", 0))
+	var again: bool = state.get("replay", false)
 	var notes: Array = []
 	if state.has("medal"): notes.append([tr(state.medal), true])
 	for o in d.optional:
 		var ok: bool = float(state.get("low", 100.0)) >= o.min if o.type == "no_damage" else mission_t <= o.limit
 		notes.append([tr(o.text), ok])
 		if ok: sum += int(o.reward)
+	if again: sum = sum / 4
 	Game.done[id] = int(Game.done.get(id, 0)) + 1
+	if state.has("choice"): Game.choices[id] = state.choice
+	_run += 1
 	active = ""
+	_place_npcs()
 	if d.has("weather"):
 		Game.lock_weather = false
 		Game.set_weather(d.weather_after)
@@ -583,7 +743,7 @@ func _complete() -> void:
 	Game.hud.result(tr(d.title), sum, notes)
 	completed.emit(id, sum)
 	if int(Game.done[id]) == 1:
-		for m in d.get("messages", []): Game.message.emit(m[0], tr(m[1]))
+		for m in d.get("messages", []) + end.get("messages", []): Game.message.emit(m[0], tr(m[1]))
 	_return_van()
 	_harbour()
 	_offer()
@@ -592,7 +752,10 @@ func _complete() -> void:
 func fail(reason: String) -> void:
 	var id := active
 	if DATA[id].has("weather"): Game.lock_weather = false
+	_run += 1
+	_drop_rider()
 	active = ""
+	_place_npcs()
 	Game.hud.banner(tr("Mission failed"), tr(reason))
 	failed.emit(id, reason)
 	_return_van()
@@ -616,6 +779,14 @@ func hud_text() -> String:
 		"beacons": t += "  %d/%d   %s" % [state.lit.size(), Port.BEACONS.size(), clock(state.left_t)]
 		"deliver": t += "   " + clock(state.left_t)
 		"photo": if not _golden(o): t = tr(o.wait)
+		"goto": if o.has("limit"): t += "   " + clock(state.left_t)
+		"fare":
+			if state.get("aboard", false):
+				t = tr(o.get("drive", "Drive your passenger to the marker"))
+				if Game.player.vehicle == null or Game.player.vehicle.passenger != rider: t = tr("Get back in the car")
+			elif not _can_drive(Game.player): t = tr("You need a car with a free seat")
+			if int(o.get("count", 1)) > 1: t += "  %d/%d" % [int(state.at), int(o.count)]
+			if state.has("left_t"): t += "   " + clock(state.left_t)
 	return t
 
 static func clock(s: float) -> String: return "%d:%04.1f" % [int(s) / 60, fmod(maxf(s, 0.0), 60.0)]
