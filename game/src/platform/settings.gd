@@ -23,18 +23,20 @@ const DEFAULTS := {
 	"preset": -1, "scale": 0.9, "shadows": 3, "gi": 1, "reflections": 1, "ao": 1, "volumetric": 1, "clouds": 1, "view": 1.0,
 	"aa": 2, "density": 1.0, "post": 1, "textures": 2,
 	"fullscreen": 0, "vsync": 1, "fps_cap": 0, "fov": 65.0, "brightness": 1.0,
-	"vol_master": 0.9, "vol_music": 0.5, "vol_sfx": 0.9, "vol_ambient": 0.8,
+	"vol_master": 0.9, "vol_music": 0.5, "vol_sfx": 0.9, "vol_ambient": 0.8, "vol_ui": 0.9, "window": 0,
 	"sens": 1.0, "invert_y": 0, "touch_size": 1.0, "touch_force": 0, "auto_drive_cam": 1,
-	"subtitles": 1, "text_scale": 1.0, "camera_shake": 1, "motion_blur_safe": 1, "contrast_hud": 0, "hold_run": 1,
+	"subtitles": 1, "text_scale": 1.0, "camera_shake": 1, "contrast_hud": 0, "toggle_run": 0,
 	"language": "", "touch_layout": {}, "high_vis": 0,
 }
-var v: Dictionary = DEFAULTS.duplicate()
+var v: Dictionary = DEFAULTS.duplicate(true)      # deep: values inside a constant are read-only
 var gpu := ""
 var renderer := ""
 var is_mobile := false
 var recommended := 3
 var dynamic_scale := 1.0   ## thermal / frame-time driven multiplier (mobile)
 var _slow := 0.0
+var _sized := false
+const WINDOWS := [Vector2i.ZERO, Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1440)]
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -73,7 +75,7 @@ func load_cfg() -> void:
 			if typeof(x) in [TYPE_INT, TYPE_FLOAT] and typeof(DEFAULTS[k]) in [TYPE_INT, TYPE_FLOAT]:
 				v[k] = type_convert(x, typeof(DEFAULTS[k]))
 			elif typeof(x) == typeof(DEFAULTS[k]):
-				v[k] = x
+				v[k] = x.duplicate(true) if x is Dictionary else x
 	if int(v.preset) < 0:
 		set_preset(recommended)
 
@@ -93,6 +95,7 @@ func put(key: String, value: Variant) -> void:
 	v[key] = type_convert(value, typeof(DEFAULTS[key]))
 	if key in TABLE: v.preset = 6
 	if key == "language": _load_language()
+	if key == "window": _sized = false
 	apply_window()
 	save_cfg()
 	changed.emit()
@@ -103,10 +106,17 @@ func apply_window() -> void:
 			var m := DisplayServer.WINDOW_MODE_FULLSCREEN if v.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
 			if (DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN) != bool(v.fullscreen):
 				DisplayServer.window_set_mode(m)
+			if not _sized and not v.fullscreen and int(v.window) > 0:
+				var w: Vector2i = WINDOWS[clampi(int(v.window), 1, WINDOWS.size() - 1)]
+				var area := DisplayServer.screen_get_usable_rect()
+				w = w.min(area.size) if area.size.x > 0 else w
+				DisplayServer.window_set_size(w)
+				DisplayServer.window_set_position(area.position + (area.size - w) / 2)
+			_sized = true
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if v.vsync else DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = [0, 30, 60, 120, 144][clampi(int(v.fps_cap), 0, 4)]
 	if is_mobile and Engine.max_fps == 0: Engine.max_fps = 60
-	for b in [["Master", "vol_master"], ["Music", "vol_music"], ["SFX", "vol_sfx"], ["Ambient", "vol_ambient"]]:
+	for b in [["Master", "vol_master"], ["Music", "vol_music"], ["SFX", "vol_sfx"], ["Ambient", "vol_ambient"], ["UI", "vol_ui"]]:
 		var i := AudioServer.get_bus_index(b[0])
 		if i >= 0:
 			AudioServer.set_bus_volume_db(i, linear_to_db(maxf(0.0001, v[b[1]])))
@@ -155,11 +165,12 @@ func _setup_input() -> void:
 		"fwd": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT],
 		"jump": [KEY_SPACE], "run": [KEY_SHIFT], "interact": [KEY_E], "vehicle": [KEY_F], "phone": [KEY_TAB, KEY_P],
 		"camera": [KEY_V], "horn": [KEY_H], "lights": [KEY_L], "pause": [KEY_ESCAPE], "map": [KEY_M], "reset_car": [KEY_R], "photo": [KEY_C],
+		"crouch": [KEY_CTRL, KEY_X], "signal_l": [KEY_COMMA], "signal_r": [KEY_PERIOD],
 	}
 	var J := {
 		"jump": JOY_BUTTON_A, "run": JOY_BUTTON_LEFT_STICK, "interact": JOY_BUTTON_X, "vehicle": JOY_BUTTON_Y, "phone": JOY_BUTTON_DPAD_UP,
 		"camera": JOY_BUTTON_BACK, "horn": JOY_BUTTON_RIGHT_STICK, "lights": JOY_BUTTON_DPAD_DOWN, "pause": JOY_BUTTON_START, "map": JOY_BUTTON_DPAD_RIGHT,
-		"reset_car": JOY_BUTTON_DPAD_LEFT, "photo": JOY_BUTTON_RIGHT_SHOULDER,
+		"reset_car": JOY_BUTTON_DPAD_LEFT, "photo": JOY_BUTTON_RIGHT_SHOULDER, "crouch": JOY_BUTTON_B, "signal_l": JOY_BUTTON_LEFT_SHOULDER, "signal_r": JOY_BUTTON_RIGHT_SHOULDER,
 	}
 	var X := {"fwd": [JOY_AXIS_LEFT_Y, -1.0], "back": [JOY_AXIS_LEFT_Y, 1.0], "left": [JOY_AXIS_LEFT_X, -1.0], "right": [JOY_AXIS_LEFT_X, 1.0],
 		"look_l": [JOY_AXIS_RIGHT_X, -1.0], "look_r": [JOY_AXIS_RIGHT_X, 1.0], "look_u": [JOY_AXIS_RIGHT_Y, -1.0], "look_d": [JOY_AXIS_RIGHT_Y, 1.0],

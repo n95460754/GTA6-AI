@@ -422,5 +422,12 @@
   "locked": "заключена",
   "recovered from backup": "възстановено от резервно копие",
   "signal": "сигнал",
-  "start mission": "започни мисия"
+  "start mission": "започни мисия",
+  "Window size": "Размер на прозореца",
+  "Automatic": "Автоматичен",
+  "Interface": "Интерфейс",
+  "Press once to run": "Тичане с едно натискане",
+  "Crouch": "Клекни",
+  "Indicators": "Мигачи",
+  "made by a newer version": "създаден от по-нова версия"
 }

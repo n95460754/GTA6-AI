@@ -6,6 +6,9 @@ signal photo_taken(from: Vector3, dir: Vector3)
 const WALK := 1.7
 const RUN := 5.1
 const JUMP := 4.6
+const SNEAK := 1.15
+const TALL := 1.82
+const LOW := 1.42
 var human: Human
 var cam := Camera3D.new()
 var arm := SpringArm3D.new()
@@ -17,7 +20,8 @@ var swimming := false
 var frozen := false          ## during dialogue / menus
 var photo_mode := false
 var phone_out := false
-var cam_mode := 0            ## 0 far, 1 near, 2 interior (vehicle)
+var crouched := false
+var cam_mode := 0            ## 0 far, 1 near, 2 first person (on foot) or interior (vehicle)
 var touch_move := Vector2.ZERO
 var touch_look := Vector2.ZERO
 var touch_run := false
@@ -40,7 +44,7 @@ func _ready() -> void:
 	var cs := CollisionShape3D.new()
 	var c := CapsuleShape3D.new()
 	c.radius = 0.30
-	c.height = 1.82
+	c.height = TALL
 	cs.shape = c
 	cs.position.y = 0.91
 	cs.name = "Shape"
@@ -65,7 +69,26 @@ func _ready() -> void:
 	yaw = rotation.y
 
 func inside_car() -> bool: return vehicle != null
-func first_person() -> bool: return vehicle != null and cam_mode == 2
+func first_person() -> bool: return cam_mode == 2
+
+## Lowers or raises the body. Standing up is refused under a low ceiling.
+func set_crouch(on: bool) -> bool:
+	if on == crouched: return true
+	if on and (vehicle or swimming or photo_mode): return false
+	if not on and not $Shape.disabled:
+		var q := PhysicsShapeQueryParameters3D.new()
+		var head := SphereShape3D.new()
+		head.radius = 0.28
+		q.shape = head
+		q.transform = Transform3D(Basis.IDENTITY, global_position + Vector3.UP * (TALL - 0.30))
+		q.collision_mask = 1 | 4
+		if not get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty(): return false
+	crouched = on
+	$Shape.shape.height = LOW if on else TALL
+	$Shape.position.y = (LOW if on else TALL) * 0.5
+	return true
+
+func next_view() -> void: cam_mode = (cam_mode + 1) % 3
 
 func set_outfit(o: String) -> void:
 	Game.outfit = o
@@ -83,7 +106,11 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e.is_action_pressed("interact"):
 		if photo_mode: take_photo()
 		else: do_interact()
-	elif e.is_action_pressed("camera"): cam_mode = (cam_mode + 1) % (3 if vehicle else 2)
+	elif e.is_action_pressed("camera"): next_view()
+	elif e.is_action_pressed("crouch") and vehicle == null: set_crouch(not crouched)
+	elif e.is_action_pressed("run") and Settings.v.toggle_run: touch_run = not touch_run
+	elif vehicle and e.is_action_pressed("signal_l"): vehicle.indicate(-1)
+	elif vehicle and e.is_action_pressed("signal_r"): vehicle.indicate(1)
 	elif e.is_action_pressed("photo") and vehicle == null: set_photo(not photo_mode)
 
 func _look(d: Vector2) -> void:
@@ -97,6 +124,7 @@ func do_interact() -> void:
 	current_interact.fn.call()
 
 func set_photo(on: bool) -> void:
+	if on and crouched and not set_crouch(false): return
 	photo_mode = on and not swimming and vehicle == null
 	zoom = 1.0
 	attrs.dof_blur_far_enabled = false
@@ -113,8 +141,15 @@ func take_photo() -> void:
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	if Game.hud: Game.hud.visible = true
-	DirAccess.make_dir_recursive_absolute("user://photos")
-	img.save_jpg("user://photos/vice_%04d.jpg" % Game.photos, 0.92)
+	img.save_jpg(next_photo(), 0.92)
+
+## First unused file name, so a new game never overwrites older pictures.
+static func next_photo(dir := "user://photos") -> String:
+	DirAccess.make_dir_recursive_absolute(dir)
+	var n := 0
+	for f in DirAccess.get_files_at(dir):
+		if f.begins_with("vice_"): n = maxi(n, f.get_basename().trim_prefix("vice_").to_int())
+	return dir + "/vice_%04d.jpg" % (n + 1)
 
 # ---------------------------------------------------------------- movement
 
@@ -140,10 +175,13 @@ func _physics_process(dt: float) -> void:
 	swimming = global_position.x > 40.0 and depth > (1.18 if swimming else 1.36)
 	if swimming and not was:
 		set_photo(false)
+		set_crouch(false)
 		Audio.at("splash", global_position)
-	var running := (Input.is_action_pressed("run") or touch_run) and not photo_mode
-	if running and iv.length() > 0.3: Game.energy = maxf(15.0, Game.energy - dt * 0.55)
-	var speed := (RUN * lerpf(0.72, 1.0, smoothstep(15.0, 45.0, Game.energy)) if running else WALK) * (1.0 if iv.length() > 0.7 else maxf(0.45, iv.length()))
+	if Settings.v.toggle_run and iv.length() < 0.1: touch_run = false
+	var running: bool = ((Input.is_action_pressed("run") and not Settings.v.toggle_run) or touch_run) and not photo_mode
+	if running and iv.length() > 0.3 and crouched and not set_crouch(false): running = false
+	if running and iv.length() > 0.3: Game.energy = maxf(Game.TIRED, Game.energy - dt * 0.55)
+	var speed := (RUN * lerpf(0.72, 1.0, smoothstep(Game.TIRED, 45.0, Game.energy)) if running else (SNEAK if crouched else WALK)) * (1.0 if iv.length() > 0.7 else maxf(0.45, iv.length()))
 	if swimming:
 		speed *= 0.62
 		var target := dir * speed
@@ -157,7 +195,7 @@ func _physics_process(dt: float) -> void:
 		velocity.x = move_toward(velocity.x, target.x, acc)
 		velocity.z = move_toward(velocity.z, target.z, acc)
 		velocity.y -= 9.81 * 1.35 * dt
-		if is_on_floor() and not frozen and not photo_mode and (Input.is_action_just_pressed("jump") or _touch_jump):
+		if is_on_floor() and not frozen and not photo_mode and (Input.is_action_just_pressed("jump") or _touch_jump) and set_crouch(false):
 			velocity.y = JUMP
 			floor_snap_length = 0.0
 		elif is_on_floor(): floor_snap_length = 0.35
@@ -199,14 +237,15 @@ func _animate(hv: float, dt: float) -> void:
 	if _air > 0.12:
 		human.play("jump" if velocity.y > 0.0 or _air < 0.5 else "fall", 1.0, 0.12)
 		return
-	if hv < 0.15 and phone_out: human.play("phone")
+	if crouched: human.sneak(hv)
+	elif hv < 0.15 and phone_out: human.play("phone")
 	elif frozen and hv < 0.15: human.play("idle")
 	else: human.locomote(hv)
 	_step += hv * dt
 	if _step > (0.78 if hv < 2.6 else 1.55):
 		_step = 0.0
 		var sand := global_position.x > 9.0 and absf(global_position.z - City.PIER_Z) > 4.2
-		Audio.at(("sand_%d" if sand else "step_%d") % (randi() % 4), global_position, -11.0 if hv < 2.6 else -6.0)
+		Audio.at(("sand_%d" if sand else "step_%d") % (randi() % 4), global_position, -20.0 if crouched else (-11.0 if hv < 2.6 else -6.0))
 
 func teleport(p: Vector3, y := NAN) -> void:
 	if vehicle: exit_vehicle(true)
@@ -243,26 +282,35 @@ func use_vehicle() -> void:
 		if v: enter_vehicle(v)
 
 func enter_vehicle(v: Vehicle, instant := false) -> void:
-	if vehicle or swimming: return
+	if vehicle or swimming or _busy or v.driver != null: return
 	set_photo(false)
 	_busy = true
 	_ghost = 0
 	$Shape.disabled = true
 	if not instant:
 		# walk to the driver door before sitting down
-		var door := v.global_transform * Vector3(-v.spec.W * 0.5 - 0.55, 0, -0.2)
-		door.y = global_position.y
-		var t := global_position.distance_to(door) / 2.6
-		rotation.y = atan2(-(door - global_position).x, -(door - global_position).z)
-		human.play("walk", 1.6)
+		var was := v.global_position
+		var at := global_position
 		var tw := create_tween()
-		tw.tween_property(self, "global_position", door, clampf(t, 0.05, 1.6))
+		for p in door_path(v, at):
+			var d: Vector3 = p - at
+			if d.length() > 0.05:
+				tw.tween_callback(func() -> void: rotation.y = atan2(-d.x, -d.z))
+				tw.tween_property(self, "global_position", p, d.length() / 3.2)
+			at = p
+		var door := at
+		tw.tween_interval(0.02)
+		human.locomote(3.2)
 		await tw.finished
-		if not is_instance_valid(v) or not is_inside_tree():
-			_busy = false
-			$Shape.disabled = false
+		if not is_inside_tree(): return
+		if not is_instance_valid(v) or v.driver != null or v.global_position.distance_to(was) > 1.2:
+			_busy = false         # the car left or was taken while walking to it
+			_solid_again()
 			return
 		Audio.at("door", door)
+	crouched = false
+	$Shape.shape.height = TALL
+	$Shape.position.y = TALL * 0.5
 	vehicle = v
 	v.driver = self
 	v.sleeping = false
@@ -274,6 +322,23 @@ func enter_vehicle(v: Vehicle, instant := false) -> void:
 	yaw = v.global_rotation.y
 	pitch = -0.10
 	_busy = false
+
+## Way to the driver door that goes around the car, never through it.
+static func door_path(v: Vehicle, from: Vector3) -> Array[Vector3]:
+	var l := v.to_local(from)
+	var sx: float = v.spec.W * 0.5 + 0.55
+	var sz: float = v.spec.L * 0.5 + 0.55
+	var end := sz if l.z > 0.0 else -sz
+	var out: Array[Vector3] = []
+	if l.x > -v.spec.W * 0.5 - 0.25:
+		if absf(l.z) < sz - 0.2: out.append(Vector3(maxf(l.x, sx), 0, l.z))
+		if l.x > v.spec.W * 0.5 or absf(l.z) < sz - 0.2: out.append(Vector3(maxf(l.x, sx), 0, end))
+		out.append(Vector3(-sx, 0, end))
+	out.append(Vector3(-sx, 0, -0.2))
+	for i in out.size():
+		out[i] = v.global_transform * out[i]
+		out[i].y = from.y
+	return out
 
 func exit_vehicle(force := false) -> void:
 	if vehicle == null: return
@@ -303,7 +368,6 @@ func exit_vehicle(force := false) -> void:
 	velocity = Vector3.ZERO
 	rotation = Vector3(0, v.global_rotation.y, 0)
 	_solid_again()
-	if cam_mode == 2: cam_mode = 0
 	reset_physics_interpolation()
 	Audio.at("door", spot)
 
@@ -344,11 +408,11 @@ func _process(dt: float) -> void:
 			arm.spring_length = 0.0
 			arm.position = Vector3.ZERO
 			pivot.global_basis = t.basis * Basis(Vector3.UP, wrapf(yaw - t.basis.get_euler().y, -PI, PI) * 0.9) * Basis(Vector3.RIGHT, pitch + 0.04)
-			human.body.visible = false
+			_show_body(false)
 			if _idle_look > 1.2: yaw = lerp_angle(yaw, t.basis.get_euler().y, 1.0 - exp(-6.0 * dt))
 			_apply_fov(fov + 8.0, dt)
 			return
-		human.body.visible = true
+		_show_body(true)
 		target = t.origin + Vector3.UP * (1.05 + vehicle.spec.H * 0.32)
 		dist = vehicle.spec.L * (1.18 if cam_mode == 0 else 0.92) + 1.0 + sp * 0.022
 		side = 0.0
@@ -358,15 +422,26 @@ func _process(dt: float) -> void:
 			pitch = lerpf(pitch, -0.13, 1.0 - exp(-2.0 * dt))
 		fov += clampf(sp * 0.32, 0, 16)
 	else:
-		human.body.visible = true
 		var p := get_global_transform_interpolated().origin
-		target = p + Vector3.UP * (1.52 if not swimming else 1.6)
+		_eye = lerpf(_eye, 0.42 if crouched else 0.0, 1.0 - exp(-9.0 * dt))
+		target = p + Vector3.UP * ((1.52 if not swimming else 1.6) - _eye)
+		var fp := cam_mode == 2 and not photo_mode and cam.current
+		_show_body(not fp)
 		if photo_mode:
 			pivot.global_position = target + Vector3.UP * 0.12
 			arm.spring_length = 0.0
 			arm.position = Vector3.ZERO
 			pivot.global_basis = Basis.from_euler(Vector3(pitch, yaw, 0))
 			cam.fov = lerpf(cam.fov, 58.0 / zoom, 0.2)
+			return
+		if fp:
+			var bob := sin(_step / (0.78 if human.current != "run" else 1.55) * PI) * 0.022 * float(Settings.v.camera_shake)
+			pivot.global_position = p + Vector3.UP * (1.66 - _eye + (0.0 if swimming else bob))
+			arm.spring_length = 0.0
+			arm.position = Vector3.ZERO
+			pivot.global_basis = Basis.from_euler(Vector3(pitch, yaw, 0))
+			_apply_fov(fov + 6.0, dt)
+			_find_interact()
 			return
 		if cam_mode == 1: dist = 2.0
 		if human.current == "run": fov += 4.0
@@ -379,6 +454,13 @@ func _process(dt: float) -> void:
 	arm.spring_length = lerpf(arm.spring_length, dist, 1.0 - exp(-5.0 * dt))
 	_apply_fov(fov, dt)
 	if vehicle == null: _find_interact()
+
+var _eye := 0.0
+
+## In first person the body keeps its shadow but is not drawn.
+func _show_body(on: bool) -> void:
+	human.body.visible = on or vehicle == null
+	human.body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 
 func _apply_fov(f: float, dt: float) -> void:
 	_fov = lerpf(_fov, f, 1.0 - exp(-4.0 * dt))

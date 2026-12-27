@@ -35,6 +35,11 @@ var _wheel_node: Node3D
 var _eng := AudioStreamPlayer3D.new()
 var _skid := AudioStreamPlayer3D.new()
 var _beams: Array[SpotLight3D] = []
+var signal_dir := 0          ## -1 left, 1 right
+var _signal_turned := false
+var _blink_t := 0.0
+var _lamps: Dictionary
+var _recover_cd := 0.0
 var _hit_cd := 0.0
 var _dented := false
 var _smoke: GPUParticles3D
@@ -92,8 +97,67 @@ static func visual(kind: String, col: Color) -> Dictionary:
 		elif nm.length() == 2:
 			var p := Vector3(-mi.position.x, mi.position.y, -mi.position.z)
 			out.wheels.append({"node": mi, "pos": p, "r": mi.position.y, "front": p.z < 0.0})
+	out.lamps = _lamp_nodes(kind, n, out.body)
 	var s := n.find_child("DriverSeat", true, false) as Node3D
 	out.seat = Vector3(-s.position.x, s.position.y, -s.position.z)
+	return out
+
+static var _lamp_mesh := {}
+## Indicator and reversing lenses, cut from the lamp surfaces of the model so they follow its shape.
+## They are drawn only while lit.
+static func _lamp_nodes(kind: String, parent: Node3D, body: MeshInstance3D) -> Dictionary:
+	if not _lamp_mesh.has(kind):
+		var pts := {"left": PackedVector3Array(), "right": PackedVector3Array(), "reverse": PackedVector3Array()}
+		for i in body.mesh.get_surface_count():
+			var nm: String = body.mesh.surface_get_material(i).resource_name
+			if not nm in ["headlight", "taillight"]: continue
+			var arr := body.mesh.surface_get_arrays(i)
+			var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var ns: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+			var ix: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+			var lo := INF
+			var hi := 0.0
+			for p in vs:
+				if absf(p.x) > 0.02: lo = minf(lo, absf(p.x))
+				hi = maxf(hi, absf(p.x))
+			var outer := hi - (hi - lo) * 0.36
+			var inner := lo + (hi - lo) * 0.42
+			for t in range(0, ix.size(), 3):
+				var c := (vs[ix[t]] + vs[ix[t + 1]] + vs[ix[t + 2]]) / 3.0
+				var part := ""
+				# the model is turned by 180 degrees, so its +x side is the left of the car
+				if absf(c.x) >= outer: part = "left" if c.x > 0.0 else "right"
+				elif nm == "taillight" and absf(c.x) <= inner: part = "reverse"
+				if part != "":
+					for q in 3: pts[part].append(vs[ix[t + q]] + ns[ix[t + q]] * 0.006)
+		var made := {}
+		for k in pts:
+			var m := StandardMaterial3D.new()
+			m.albedo_color = Color(1.0, 0.52, 0.0) if k != "reverse" else Color(0.95, 0.95, 0.92)
+			m.emission_enabled = true
+			m.emission = m.albedo_color
+			m.emission_energy_multiplier = 3.0
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			var mesh := ArrayMesh.new()
+			if not pts[k].is_empty():
+				var a := []
+				a.resize(Mesh.ARRAY_MAX)
+				a[Mesh.ARRAY_VERTEX] = pts[k]
+				mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+				mesh.surface_set_material(0, m)
+			made[k] = mesh
+		_lamp_mesh[kind] = made
+	var out := {}
+	for k in _lamp_mesh[kind]:
+		var mi := MeshInstance3D.new()
+		mi.mesh = _lamp_mesh[kind][k]
+		mi.transform = body.transform
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		mi.visibility_range_end = 140.0
+		mi.visible = false
+		parent.add_child(mi)
+		out[k] = mi
 	return out
 
 func _ready() -> void:
@@ -127,6 +191,7 @@ func _ready() -> void:
 	_head_m = vis.get("headlight")
 	_tail_m = vis.get("taillight")
 	_wheel_node = vis.get("steering")
+	_lamps = vis.lamps
 	for w in vis.wheels: wheels.append({"node": w.node, "base": w.node.transform, "pos": w.pos, "r": w.r, "front": w.front, "comp": 0.0, "spin": 0.0, "contact": false, "slip": 0.0, "omega": 0.0})
 	seat.position = vis.seat
 	add_child(seat)
@@ -163,9 +228,47 @@ func honk() -> void: Audio.at("horn", global_position, 0.0, 1.0 if spec.m < 3000
 func speed_kmh() -> float: return linear_velocity.length() * 3.6
 func fwd_speed() -> float: return linear_velocity.dot(-global_basis.z)
 
-func recover() -> void:
+## Pressing the same side again switches the indicator off.
+func indicate(side: int) -> void:
+	signal_dir = 0 if signal_dir == side else side
+	_signal_turned = false
+	_blink_t = 0.0
+
+func _indicators(dt: float) -> void:
+	if signal_dir != 0:
+		var turned := _str * signal_dir
+		if turned > 0.35 and linear_velocity.length() > 1.0: _signal_turned = true
+		elif _signal_turned and turned < 0.05: signal_dir = 0          # cancels itself after the turn
+	var was: bool = _lamps.left.visible or _lamps.right.visible
+	_blink_t = fmod(_blink_t + dt, 0.72)
+	var on := signal_dir != 0 and driver != null and _blink_t < 0.38
+	_lamps.left.visible = on and signal_dir < 0
+	_lamps.right.visible = on and signal_dir > 0
+	if on != was and driver and signal_dir != 0: Audio.ui("ui_ok", -26.0 if on else -30.0)
+	_lamps.reverse.visible = driver != null and gear == 0 and _brk > 0.02
+
+## Rights a car that rolled over, settles one that is stuck and brings one back that left the land.
+func recover() -> bool:
+	if _recover_cd > 0.0: return false
+	if linear_velocity.length() > 6.0 and global_basis.y.y > 0.5:
+		Game.toast.emit("Slow down first")
+		return false
+	_recover_cd = 2.5
+	if in_water or global_position.y < -8.0:
+		to_road()
+		return true
 	var y := global_rotation.y
-	global_transform = Transform3D(Basis(Vector3.UP, y), global_position + Vector3.UP * 1.0)
+	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 2.0, global_position + Vector3.DOWN * 12.0, 1)
+	var h := get_world_3d().direct_space_state.intersect_ray(q)
+	global_transform = Transform3D(Basis(Vector3.UP, y), Vector3(global_position.x, h.position.y + 0.35 if h else global_position.y + 0.3, global_position.z))
+	_still()
+	return true
+
+func to_road() -> void:
+	global_transform = Game.world.traffic.free_slot(global_position, self)
+	_still()
+
+func _still() -> void:
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
 	reset_physics_interpolation()
@@ -176,6 +279,8 @@ func torque_at(r: float) -> float:
 
 func _physics_process(dt: float) -> void:
 	_hit_cd -= dt
+	_recover_cd -= dt
+	if global_position.y < -25.0 and Game.world: to_road()
 	if driver == null and sleeping: return
 	var sp := get_world_3d().direct_space_state
 	var up := global_basis.y
@@ -266,6 +371,7 @@ func _physics_process(dt: float) -> void:
 	apply_central_force(-linear_velocity * linear_velocity.length() * 0.62 * spec.cd * spec.W * 0.9 - linear_velocity * 14.0)
 	if grounded > 1: apply_central_force(-up * linear_velocity.length_squared() * 0.9)
 	_water()
+	_indicators(dt)
 	# sounds
 	var on := driver != null
 	_eng.volume_db = lerpf(_eng.volume_db, (-15.0 + gas * 8.0 + rpm / spec.red * 4.0) if on else -80.0, 0.2)
@@ -341,6 +447,13 @@ func dent(p: Vector3, depth: float) -> void:
 		out.surface_set_material(i, src.surface_get_material(i))
 	_body.mesh = out
 	_dented = true
+
+## Restores saved damage: condition, bodywork and smoke.
+func apply_wear(h: float) -> void:
+	health = clampf(h, 0.0, 100.0)
+	var spots := [Vector3(-0.42, 0.42, -0.48), Vector3(0.44, 0.40, 0.46), Vector3(0.45, 0.42, -0.46), Vector3(-0.44, 0.42, 0.40)]
+	for i in mini(4, int((100.0 - health) / 18.0)): dent(spots[i] * Vector3(spec.W, spec.H, spec.L), 0.14)
+	if health < 35.0: _add_smoke()
 
 func repair() -> void:
 	health = 100.0

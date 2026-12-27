@@ -37,6 +37,8 @@ var outfit := "kai"
 var outfits := ["kai"]
 var photos := 0
 var energy := 100.0
+const TIRED := 20.0           ## energy never drops below this
+var car_health := {}         ## owned car id -> condition in percent
 var stats := {"walked": 0.0, "driven": 0.0}
 var car_colors := {}
 var inbox: Array = []
@@ -74,7 +76,7 @@ func _process(dt: float) -> void:
 	RenderingServer.global_shader_parameter_set("night", night_amount())
 	RenderingServer.global_shader_parameter_set("rain", wx[1])
 	RenderingServer.global_shader_parameter_set("wind", wx[3])
-	energy = maxf(20.0, energy - dt * 0.03)
+	energy = maxf(TIRED, energy - dt * 0.03)
 
 func set_weather(w: String, instant := false) -> void:
 	weather = w
@@ -107,12 +109,19 @@ func level() -> int:
 func to_dict() -> Dictionary:
 	var p: Vector3 = player.global_position
 	var ms: Dictionary = world.missions.to_dict() if world and world.missions else {}
-	return {"clock": clock, "day": day, "money": money, "inventory": inventory, "owned": owned, "done": done, "postcards": postcards, "outfit": outfit, "outfits": outfits,
+	var car := {}
+	if world:
+		world.traffic.note_wear()
+		var o: Vehicle = world.traffic.owned_car if is_instance_valid(world.traffic.owned_car) else null
+		if o and not o.in_water and o.global_position.y > -2.0:
+			var q := o.global_position
+			car = {"id": o.id, "pos": [q.x, q.y, q.z], "yaw": o.global_rotation.y, "inside": player.vehicle == o}
+	return {"car": car, "car_health": car_health, "clock": clock, "day": day, "money": money, "inventory": inventory, "owned": owned, "done": done, "postcards": postcards, "outfit": outfit, "outfits": outfits,
 		"photos": photos, "energy": energy, "stats": stats, "car_colors": car_colors, "inbox": inbox, "weather": weather, "pos": [p.x, p.y, p.z], "yaw": player.rotation.y, "mission": ms}
 
 func from_dict(d: Dictionary) -> void:
 	reset()
-	for k in ["clock", "day", "money", "inventory", "owned", "done", "postcards", "outfit", "outfits", "photos", "energy", "stats", "car_colors", "inbox", "weather"]:
+	for k in ["clock", "day", "money", "inventory", "owned", "done", "postcards", "outfit", "outfits", "photos", "energy", "stats", "car_colors", "car_health", "inbox", "weather"]:
 		if d.has(k): set(k, type_convert(d[k], typeof(get(k))))
 	if not WEATHER.has(weather): weather = "Clear"
 	wx = WEATHER[weather].duplicate()
@@ -120,7 +129,7 @@ func from_dict(d: Dictionary) -> void:
 
 func reset() -> void:
 	clock = 17.2; day = 0; money = 120; inventory = {}; owned = ["solano"]; done = {}; postcards = {}; outfit = "kai"; outfits = ["kai"]
-	photos = 0; energy = 100.0; stats = {"walked": 0.0, "driven": 0.0}; car_colors = {}; inbox = []; pending = {}; weather = "Clear"
+	photos = 0; energy = 100.0; stats = {"walked": 0.0, "driven": 0.0}; car_colors = {}; car_health = {}; inbox = []; pending = {}; weather = "Clear"
 	wx = WEATHER["Clear"].duplicate(); wet = 0.0; lock_weather = false
 
 func start(data := {}) -> void:
@@ -147,6 +156,7 @@ func shut_down(code := 0) -> void:
 	for i in 2: await get_tree().process_frame
 	Human.drop_cache()
 	Vehicle._tpl.clear()
+	Vehicle._lamp_mesh.clear()
 	Mats.m.clear()
 	Mats.props.clear()
 	Mats.noise = null
@@ -157,3 +167,16 @@ func shut_down(code := 0) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST: shut_down()
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST: go_back()
+
+## Android back button or gesture: closes what is open, otherwise pauses. Only the main menu leaves the game.
+func go_back() -> void:
+	if not is_instance_valid(main) or main.busy: return
+	if is_instance_valid(main.menu):
+		if main.menu.right.visible: main.menu.home()
+		else: shut_down()
+	elif is_instance_valid(hud):
+		if main.intro: main.skip_intro()
+		elif hud.overlay: hud.close()
+		elif player.photo_mode: player.set_photo(false)
+		else: hud.open_pause()

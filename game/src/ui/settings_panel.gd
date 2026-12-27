@@ -7,11 +7,11 @@ const TABS := {
 		["gi", "Global illumination", ["Off", "SDFGI", "SDFGI wide"]], ["reflections", "Screen-space reflections", ["Off", "On", "High"]], ["ao", "Ambient occlusion", ["Off", "SSAO", "SSAO + SSIL"]],
 		["volumetric", "Volumetric fog", ["Off", "On"]], ["clouds", "Clouds", ["Low", "Medium", "High"]], ["aa", "Anti-aliasing", ["Off", "FXAA", "TAA"]], ["view", "Draw distance", [0.4, 1.5, 0.05, "%"]],
 		["density", "Traffic and crowds", [0.2, 1.3, 0.05, "%"]], ["post", "Bloom", ["Off", "On"]], ["textures", "Texture sharpness", ["Low", "Medium", "High"]]],
-	"Display": [["fullscreen", "Fullscreen", ["Off", "On"]], ["vsync", "Vertical sync", ["Off", "On"]], ["fps_cap", "Frame limit", ["None", "30", "60", "120", "144"]], ["fov", "Field of view", [50.0, 95.0, 1.0, "°"]], ["brightness", "Brightness", [0.7, 1.4, 0.02, "%"]],
+	"Display": [["fullscreen", "Fullscreen", ["Off", "On"]], ["window", "Window size", ["Automatic", "1280 × 720", "1600 × 900", "1920 × 1080", "2560 × 1440"]], ["vsync", "Vertical sync", ["Off", "On"]], ["fps_cap", "Frame limit", ["None", "30", "60", "120", "144"]], ["fov", "Field of view", [50.0, 95.0, 1.0, "°"]], ["brightness", "Brightness", [0.7, 1.4, 0.02, "%"]],
 		["language", "Language", ["System", "English", "Български"]]],
-	"Audio": [["vol_master", "Master volume", [0.0, 1.0, 0.02, "%"]], ["vol_music", "Music", [0.0, 1.0, 0.02, "%"]], ["vol_sfx", "Effects", [0.0, 1.0, 0.02, "%"]], ["vol_ambient", "Ambience", [0.0, 1.0, 0.02, "%"]]],
+	"Audio": [["vol_master", "Master volume", [0.0, 1.0, 0.02, "%"]], ["vol_music", "Music", [0.0, 1.0, 0.02, "%"]], ["vol_sfx", "Effects", [0.0, 1.0, 0.02, "%"]], ["vol_ambient", "Ambience", [0.0, 1.0, 0.02, "%"]], ["vol_ui", "Interface", [0.0, 1.0, 0.02, "%"]]],
 	"Controls": [["sens", "Look sensitivity", [0.2, 3.0, 0.05, "%"]], ["invert_y", "Invert vertical look", ["Off", "On"]], ["auto_drive_cam", "Camera follows the car", ["Off", "On"]], ["touch_force", "Show touch controls", ["Off", "On"]], ["touch_size", "Touch button size", [0.7, 1.5, 0.05, "%"]]],
-	"Accessibility": [["subtitles", "Subtitles", ["Off", "On"]], ["text_scale", "Interface size", [0.8, 1.4, 0.05, "%"]], ["contrast_hud", "High-contrast HUD", ["Off", "On"]], ["high_vis", "Bright mission markers", ["Off", "On"]], ["camera_shake", "Camera shake", ["Off", "On"]]],
+	"Accessibility": [["toggle_run", "Press once to run", ["Off", "On"]], ["subtitles", "Subtitles", ["Off", "On"]], ["text_scale", "Interface size", [0.8, 1.4, 0.05, "%"]], ["contrast_hud", "High-contrast HUD", ["Off", "On"]], ["high_vis", "Bright mission markers", ["Off", "On"]], ["camera_shake", "Camera shake", ["Off", "On"]]],
 }
 var body := UI.vbox(4)
 var tabs := UI.hbox(6)
@@ -35,11 +35,12 @@ func _ready() -> void:
 			b.toggle_mode = true
 			b.set_meta("tab", t)
 			tabs.add_child(b)
+	else: tabs.queue_free()
 	add_child(UI.scroll(body))
 	_fill()
 
 func _fill() -> void:
-	for b in tabs.get_children(): b.set_pressed_no_signal(b.get_meta("tab") == tab)
+	if only == "": for b in tabs.get_children(): b.set_pressed_no_signal(b.get_meta("tab") == tab)
 	UI.clear(body)
 	if tab == "Graphics":
 		body.add_child(UI.label("%s  ·  %s  ·  %s" % [Settings.gpu if Settings.gpu != "" else tr("No GPU detected"), Settings.renderer, tr("Recommended") + ": " + tr(Settings.PRESETS[Settings.recommended])], 13, UI.MUTE))
@@ -48,7 +49,7 @@ func _fill() -> void:
 		if Settings.touch_ui() and Game.hud:
 			body.add_child(UI.button(tr("Arrange touch buttons"), func() -> void: Game.hud.edit_touch()))
 		body.add_child(UI.label(tr("Keyboard and gamepad"), 15, UI.SUN, "Inter_700"))
-		for k in [["W A S D", "Move / drive"], ["Shift", "Run"], ["Space", "Jump / handbrake"], ["E", "Interact"], ["F", "Enter or leave a vehicle"], ["Tab", "Phone"], ["M", "Map"], ["C", "Camera"], ["V", "Change view"], ["H  L  R", "Horn, lights, flip car"], ["Esc", "Pause"]]:
+		for k in [["W A S D", "Move / drive"], ["Shift", "Run"], ["Space", "Jump / handbrake"], ["Ctrl  X", "Crouch"], [",  .", "Indicators"], ["E", "Interact"], ["F", "Enter or leave a vehicle"], ["Tab", "Phone"], ["M", "Map"], ["C", "Camera"], ["V", "Change view"], ["H  L  R", "Horn, lights, flip car"], ["Esc", "Pause"]]:
 			var h := UI.hbox()
 			var a := UI.label(k[0], 14, UI.SAND, "Inter_700")
 			a.custom_minimum_size.x = 130

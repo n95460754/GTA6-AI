@@ -12,7 +12,7 @@ var _ui: Array[AudioStreamPlayer] = []
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	for b in ["Music", "SFX", "Ambient"]:
+	for b in ["Music", "SFX", "Ambient", "UI"]:
 		if AudioServer.get_bus_index(b) < 0:
 			AudioServer.add_bus()
 			AudioServer.set_bus_name(AudioServer.bus_count - 1, b)
@@ -32,7 +32,7 @@ func _ready() -> void:
 		_level[n] = 0.0
 	for i in 4:
 		var u := AudioStreamPlayer.new()
-		u.bus = "SFX"
+		u.bus = "UI"
 		add_child(u)
 		_ui.append(u)
 	Settings.apply_window()

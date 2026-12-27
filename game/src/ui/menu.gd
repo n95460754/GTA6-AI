@@ -4,7 +4,6 @@ extends CanvasLayer
 var root: Control
 var left := UI.vbox(6)
 var right := PanelContainer.new()
-var shade := ColorRect.new()
 
 func _ready() -> void:
 	layer = 10

@@ -88,8 +88,16 @@ def swim(t):
 def tread(t):
     p=base(); a=2*math.pi*t
     p.update(body=8,hipL=28+16*math.sin(a),hipR=28-16*math.sin(a),kneeL=52+20*math.cos(a),kneeR=52-20*math.cos(a),ankL=-20,ankR=-20,swL=36,swR=36,elL=38,elR=38,outL=38+18*math.sin(2*a),outR=38+18*math.sin(2*a),ground=False); return p
+def crouch(t):
+    p=idle(t); p.update(hipL=88,kneeL=112,ankL=24,hipR=62,kneeR=104,ankR=30,lean=26,headP=-20,swL=30,swR=26,elL=52,elR=56,abL=9,abR=9,roll=0); return p
+def sneak(t):
+    p=gait(WALK,14,55,24,4,1.0,0)(t)
+    for side in "LR":   # deep knees, soles kept level through the stance
+        h=p["hip"+side]; k=p["knee"+side]; lift=max(0,k-22)*.55
+        p["hip"+side]=50+h*.62+lift*.35; p["knee"+side]=74+k*.35+lift*.5; p["ank"+side]=p["knee"+side]-p["hip"+side]-lift*.3
+    p["headP"]=-18; p["curl"]=30; return p
 ANIMS={"idle":(idle,3.2,1),"walk":(gait(WALK,20,20,2,5,1.6,0),1.04,1),"run":(gait(RUN,38,82,11,8,1.5,.055),.70,1),
- "talk":(talk,4,1),"phone":(phone,3.2,1),"photo":(photo,3.2,1),"wave":(wave,1.2,1),"drive":(drive,1,0),"sit":(sit,3.2,1),"jump":(jump,.5,0),"fall":(fall,1.2,1),"swim":(swim,1.7,1),"tread":(tread,1.6,1)}
+ "talk":(talk,4,1),"phone":(phone,3.2,1),"photo":(photo,3.2,1),"wave":(wave,1.2,1),"drive":(drive,1,0),"sit":(sit,3.2,1),"jump":(jump,.5,0),"fall":(fall,1.2,1),"swim":(swim,1.7,1),"tread":(tread,1.6,1),"crouch":(crouch,3.2,1),"sneak":(sneak,1.15,1)}
 
 def solve(p, rest, parent, armdown):
     """pose parameters -> global delta rotation per bone"""
@@ -270,10 +278,10 @@ def preview(name,rig):
     l=bpy.data.objects.new("l",bpy.data.lights.new("l",'SUN')); l.data.energy=3; l.rotation_euler=(.7,-.4,0); s.collection.objects.link(l)
     s.world=s.world or bpy.data.worlds.new("w"); s.world.use_nodes=True; s.world.node_tree.nodes["Background"].inputs[0].default_value=(.5,.6,.7,1)
     ims=[]
-    for a,fr in[("idle",0),("walk",0),("walk",8),("walk",16),("run",3),("run",8),("talk",20),("drive",0),("sit",0),("swim",10),("jump",0),("phone",0)]:
+    for a,fr in[("idle",0),("walk",0),("walk",8),("walk",16),("run",3),("run",8),("talk",20),("drive",0),("sit",0),("swim",10),("jump",0),("phone",0)]+([("crouch",0),("sneak",0),("sneak",6),("sneak",12),("sneak",18),("sneak",26)] if name.startswith("kai") else []):
         for t in rig.animation_data.nla_tracks: t.mute=(t.name!=a)
         s.frame_set(fr); s.render.filepath=f"{TMP}/{name}_p.png"; bpy.ops.render.render(write_still=True); ims.append(cv2.imread(f"{TMP}/{name}_p.png"))
     for t in rig.animation_data.nla_tracks: t.mute=False
-    cv2.imwrite(f"/tmp/prev_{name}.png",np.vstack([np.hstack(ims[:6]),np.hstack(ims[6:])])); s.frame_set(0)
+    cv2.imwrite(f"/tmp/prev_{name}.png",np.vstack([np.hstack(ims[i:i+6]) for i in range(0,len(ims),6)])); s.frame_set(0)
     for o in(cam,l): bpy.data.objects.remove(o)
 for n in sys.argv[2:] or C: build(n)

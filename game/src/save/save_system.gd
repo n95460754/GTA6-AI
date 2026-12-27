@@ -1,6 +1,6 @@
 extends Node
 ## Versioned saves with checksum, atomic replace and automatic recovery from a backup.
-const VERSION := 2
+const VERSION := 3
 const SLOTS := ["autosave", "slot1", "slot2", "slot3"]
 var _auto := 0.0
 
@@ -18,8 +18,10 @@ func write(slot: String, data: Dictionary) -> bool:
 	f.store_string(doc)
 	f.close()
 	if _parse(tmp).is_empty(): return false
-	if FileAccess.file_exists(_path(slot)) and not _parse(_path(slot)).is_empty():
-		DirAccess.copy_absolute(_path(slot), _path(slot) + ".bak")
+	if FileAccess.file_exists(_path(slot)):
+		# a readable save becomes the backup; anything else is set aside, never silently replaced
+		var good := not _parse(_path(slot)).is_empty()
+		DirAccess.copy_absolute(_path(slot), _path(slot) + (".bak" if good else ".old"))
 	return DirAccess.rename_absolute(tmp, _path(slot)) == OK
 
 func _parse(path: String) -> Dictionary:
@@ -28,6 +30,7 @@ func _parse(path: String) -> Dictionary:
 	if j.parse(FileAccess.get_file_as_string(path)) != OK or not j.data is Dictionary: return {}
 	var d: Dictionary = j.data
 	if not (d.has("body") and d.has("sum")) or String(d.body).sha256_text() != d.sum: return {}
+	if int(d.get("version", 1)) > VERSION: return {}          # written by a newer game, see is_newer()
 	if j.parse(d.body) != OK or not j.data is Dictionary: return {}
 	var out: Dictionary = _migrate(j.data, int(d.get("version", 1)))
 	out["_stamp"] = d.get("stamp", "")
@@ -43,6 +46,11 @@ func read(slot: String) -> Dictionary:
 		d = _parse(_path(slot) + ".bak")
 		if not d.is_empty(): d["_recovered"] = true
 	return d
+
+func is_newer(slot: String) -> bool:
+	if not FileAccess.file_exists(_path(slot)): return false
+	var j := JSON.new()
+	return j.parse(FileAccess.get_file_as_string(_path(slot))) == OK and j.data is Dictionary and int(j.data.get("version", 1)) > VERSION
 
 func latest() -> String:
 	var best := ""

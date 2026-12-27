@@ -247,6 +247,9 @@ func _draw_gauge() -> void:
 		var on := q / 24.0 < f
 		var c := UI.CORAL if q > 19 else UI.SAND
 		gauge.draw_rect(Rect2(4 + q * 8, 6 + (1.0 - q / 24.0) * 9.0, 5, 11 + q * 0.4), c if on else Color(0, 0, 0, 0.45))
+	for q in [[-1, 14.0, v._lamps.left.visible], [1, 40.0, v._lamps.right.visible]]:
+		var x: float = q[1]
+		gauge.draw_colored_polygon(PackedVector2Array([Vector2(x + 8 * q[0], 64), Vector2(x - 6 * q[0], 55), Vector2(x - 6 * q[0], 73)]), UI.SUN if q[2] else Color(0, 0, 0, 0.35))
 	gauge.draw_rect(Rect2(60, 146, 136, 4), Color(0, 0, 0, 0.5))
 	gauge.draw_rect(Rect2(60, 146, 1.36 * v.health, 4), UI.TEAL if v.health > 40 else UI.CORAL)
 
@@ -459,6 +462,7 @@ func _progress(v: Control) -> void:
 
 static func slot_text(s: String, d: Dictionary) -> String:
 	var n = TranslationServer.translate("Autosave") if s == "autosave" else TranslationServer.translate("Slot") + " " + s.right(1)
+	if Saves.is_newer(s): return "%s   %s" % [n, TranslationServer.translate("made by a newer version")]
 	if d.is_empty(): return "%s   %s" % [n, TranslationServer.translate("empty")]
 	return "%s   %s   $%d%s" % [n, d.get("_stamp", ""), int(d.get("money", 0)), ("   " + TranslationServer.translate("recovered from backup")) if d.has("_recovered") else ""]
 

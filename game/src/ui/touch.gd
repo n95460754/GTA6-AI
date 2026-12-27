@@ -5,7 +5,7 @@ const R := 38.0
 ## id: [label, x from right (or left if negative), y from bottom, foot, car]
 const DEF := {"jump": ["Jump", 92, 96, 1, 0], "run": ["Run", 184, 84, 1, 0], "use": ["Use", 104, 200, 1, 0], "enter": ["Car", 200, 176, 1, 1], "cam": ["View", 300, 60, 1, 1],
 	"gas": ["Gas", 84, 110, 0, 1], "brake": ["Brake", 178, 78, 0, 1], "hand": ["Drift", 98, 214, 0, 1], "horn": ["Horn", 290, 140, 0, 1], "flip": ["Flip", 386, 60, 0, 1],
-	"photo": ["Photo", 296, 150, 1, 0], "phone": ["Phone", 60, 400, 1, 1], "pause": ["Menu", 60, 486, 1, 1]}
+	"duck": ["Crouch", 386, 60, 1, 0], "photo": ["Photo", 296, 150, 1, 0], "phone": ["Phone", 60, 400, 1, 1], "pause": ["Menu", 60, 486, 1, 1]}
 var touches := {}      ## finger -> {"kind", ...}
 var stick0 := Vector2.ZERO
 var stick := Vector2.ZERO
@@ -105,7 +105,8 @@ func _press(id: String, on: bool) -> void:
 			if P.photo_mode: P.take_photo()
 			elif not P.current_interact.is_empty(): P.do_interact()
 		"enter": P.use_vehicle()
-		"cam": P.cam_mode = (P.cam_mode + 1) % (3 if P.vehicle else 2)
+		"cam": P.next_view()
+		"duck": P.set_crouch(not P.crouched)
 		"horn": if P.vehicle: P.vehicle.honk()
 		"flip": if P.vehicle: P.vehicle.recover()
 		"photo": P.set_photo(not P.photo_mode)
@@ -126,7 +127,7 @@ func _draw() -> void:
 	for id in DEF:
 		if not shown(id): continue
 		var p := pos(id)
-		var on: bool = held.has(id) or (id == "run" and Game.player.touch_run)
+		var on: bool = held.has(id) or (id == "run" and Game.player.touch_run) or (id == "duck" and Game.player.crouched)
 		draw_circle(p, r, Color(UI.CORAL, 0.75) if on else Color(UI.INK, 0.42))
 		draw_arc(p, r, 0, TAU, 40, Color(1, 1, 1, 0.55), 1.5, true)
 		draw_string(f, p + Vector2(-r, 5), tr(DEF[id][0]), HORIZONTAL_ALIGNMENT_CENTER, r * 2, 14, Color.WHITE)

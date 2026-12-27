@@ -1,6 +1,6 @@
 extends Node
 ## Headless integration tests against the real game, no mocks.
-## godot --headless --fixed-fps 60 --path game res://tests/run_tests.tscn -- group=a|b|c|d|all
+## godot --headless --fixed-fps 60 --path game res://tests/run_tests.tscn -- group=a|b|c|d|e|all
 var passed := 0
 var failed := 0
 var main: Node
@@ -27,6 +27,9 @@ func _ready() -> void:
 	var g := "all"
 	for a in OS.get_cmdline_user_args(): if a.begins_with("group="): g = a.get_slice("=", 1)
 	# keep the player's real settings and saves out of the tests
+	var had := {}
+	for s in Saves.SLOTS:
+		for x in ["", ".bak"]: had[s + x] = FileAccess.file_exists(Saves._path(s) + x)
 	for s in Saves.SLOTS:
 		for x in ["", ".bak"]: if FileAccess.file_exists(Saves._path(s) + x): DirAccess.copy_absolute(Saves._path(s) + x, Saves._path(s) + x + ".keep")
 	main = load("res://scenes/boot.tscn").instantiate()
@@ -39,8 +42,10 @@ func _ready() -> void:
 		if g in ["b", "all"]: await _b()
 		if g in ["c", "all"]: await _c()
 		if g in ["d", "all"]: await _d()
+		if g in ["e", "all"]: await _e()
 	for s in Saves.SLOTS:
 		for x in ["", ".bak"]:
+			if had.get(s + x, false) == false and FileAccess.file_exists(Saves._path(s) + x): DirAccess.remove_absolute(Saves._path(s) + x)
 			if FileAccess.file_exists(Saves._path(s) + x + ".keep"): DirAccess.rename_absolute(Saves._path(s) + x + ".keep", Saves._path(s) + x)
 	print("RESULT group=%s passed=%d failed=%d" % [g, passed, failed])
 	Game.shut_down(1 if failed else 0)
@@ -629,3 +634,240 @@ func _d() -> void:
 	M.state.t = 131.0
 	await secs(0.2)
 	ok(M.active == "", "the sprint fails when time runs out")
+
+# ------------------------------------------------ e: regressions from the 0.3.0 audit, crouch, first person, lights
+func _key(a: String) -> void:
+	var e := InputEventAction.new()
+	e.action = a
+	e.pressed = true
+	Input.parse_input_event(e)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var u := InputEventAction.new()
+	u.action = a
+	Input.parse_input_event(u)
+	await get_tree().physics_frame
+
+func _e() -> void:
+	var fresh: Dictionary = Settings.DEFAULTS.duplicate(true)
+	ok(not Settings.v.touch_layout.is_read_only() and not fresh.touch_layout.is_read_only(), "touch layout can be changed on the first run")
+	for m in [main.menu]: ok(m.get("shade") == null, "menu holds no orphan nodes")
+	await _game()
+	Game.clock_rate = 0.0
+	W.traffic.max_override = 0
+	W.peds.max_override = 0
+	W.traffic.clear()
+	W.peds.clear()
+	await secs(0.3)
+	# crouch
+	P.teleport(Vector3(3, 0.2, 40), 0.0)
+	await secs(0.3)
+	await _key("crouch")
+	ok(P.crouched and P.get_node("Shape").shape.height < 1.5, "crouching lowers the body", P.get_node("Shape").shape.height)
+	await secs(0.3)
+	ok(P.human.current == "crouch" and P.is_on_floor(), "crouch pose on the ground", P.human.current)
+	P.touch_move = Vector2(0, -1)
+	var a := P.global_position
+	await secs(2.0)
+	var sp := P.global_position.distance_to(a) / 2.0
+	ok(sp > 0.8 and sp < 1.4 and P.human.current == "sneak", "crouched walking is slow", "%.2f m/s, %s" % [sp, P.human.current])
+	P.touch_move = Vector2.ZERO
+	await secs(0.3)
+	var roof := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	cs.shape = BoxShape3D.new()
+	cs.shape.size = Vector3(3, 0.2, 3)
+	roof.add_child(cs)
+	W.add_child(roof)
+	roof.global_position = P.global_position + Vector3.UP * 1.68
+	await secs(0.1)
+	ok(not P.set_crouch(false) and P.crouched, "cannot stand up under a low ceiling")
+	roof.queue_free()
+	await secs(0.1)
+	P.touch_jump()
+	await secs(0.1)
+	ok(not P.crouched and P.velocity.y > 0.0, "jump stands up and leaves the ground")
+	await secs(1.0)
+	# views
+	P.cam_mode = 0
+	for q in 2: await _key("camera")
+	for q in 4: await get_tree().process_frame
+	ok(P.first_person() and P.cam.global_position.distance_to(P.global_position + Vector3.UP * 1.66) < 0.15, "first person on foot", P.cam.global_position - P.global_position)
+	ok(P.human.body.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY, "body keeps only its shadow in first person")
+	P.cam_mode = 0
+	for q in 4: await get_tree().process_frame
+	ok(P.human.body.visible and P.human.body.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON, "body returns in third person")
+	# press once to run
+	Settings.v.toggle_run = 1
+	P.touch_move = Vector2(0, -1)
+	await _key("run")
+	await secs(1.0)
+	ok(Vector2(P.velocity.x, P.velocity.z).length() > 3.5, "one press keeps running")
+	P.touch_move = Vector2.ZERO
+	await secs(0.5)
+	ok(not P.touch_run, "running ends when standing still")
+	Settings.v.toggle_run = 0
+	# walking round the car, for every type and side
+	for kind in ["solano", "vireo", "mesa", "porter"]:
+		var v: Vehicle = W.traffic.deliver_owned(kind, Vector3(-14, 0, 40))
+		await secs(0.8)
+		var inside := 0
+		var in_ := 0
+		for o in [Vector3(v.spec.W * 0.5 + 0.8, 0.2, 0.3), Vector3(0.2, 0.2, v.spec.L * 0.5 + 0.9), Vector3(-0.2, 0.2, -v.spec.L * 0.5 - 0.9), Vector3(-v.spec.W * 0.5 - 1.0, 0.2, 0.4)]:
+			P.teleport(v.global_transform * o)
+			await secs(0.2)
+			P.use_vehicle()
+			for q in 420:
+				await get_tree().physics_frame
+				if P.vehicle: break
+				var l := v.to_local(P.global_position)
+				if absf(l.x) < v.spec.W * 0.45 and absf(l.z) < v.spec.L * 0.45: inside += 1
+			if P.vehicle == v: in_ += 1
+			P.exit_vehicle(true)
+			await secs(0.2)
+		ok(in_ == 4 and inside == 0, "walks round the %s to the door" % kind, "%d of 4 entries, %d frames inside the body" % [in_, inside])
+	# lamps and the driver's head, for every type
+	for kind in Vehicle.SPECS:
+		var v := Vehicle.make(kind, Color.WHITE)
+		W.add_child(v)
+		v.global_position = Vector3(-60, 0.5, 30)
+		P.teleport(Vector3(-60, 0.3, 36))
+		P.enter_vehicle(v, true)
+		for q in 6: await get_tree().process_frame
+		var head: Vector3 = v.to_local(P.human.bone_pos("head"))
+		var gaps := []
+		for k in v._lamps: gaps.append(v._lamps[k].mesh.get_surface_count())
+		var bb: AABB = v._body.mesh.get_aabb().grow(0.02)
+		var fits := true
+		for k in v._lamps: if v._lamps[k].mesh.get_surface_count() and not bb.encloses(v._lamps[k].mesh.get_aabb()): fits = false
+		ok(gaps == [1, 1, 1] and fits, "%s has indicators and reversing lights on its lamps" % kind, gaps)
+		ok(head.y + 0.20 < v.spec.H, "driver's head is under the roof of the %s" % kind, "head joint %.2f m, roof %.2f m" % [head.y, v.spec.H])
+		P.exit_vehicle(true)
+		v.free()
+		await secs(0.1)
+	# indicators and reversing lights
+	var car: Vehicle = W.traffic.deliver_owned("solano", Vector3(-14, 0, 40))
+	await secs(0.5)
+	P.enter_vehicle(car, true)
+	await _key("signal_l")
+	var on := 0
+	var wrong := 0
+	for q in 130:
+		await get_tree().physics_frame
+		if car._lamps.left.visible: on += 1
+		if car._lamps.right.visible: wrong += 1
+	ok(on > 40 and on < 100 and wrong == 0, "left indicator blinks", "%d of 130 frames" % on)
+	var lx: float = car.to_local(car._lamps.left.global_transform * car._lamps.left.get_aabb().get_center()).x
+	ok(lx < -0.4, "left indicator sits on the left side", "%.2f m" % lx)
+	car.set_input(1, 0, -1, false)
+	car.linear_velocity = -car.global_basis.z * 5.0
+	P.touch_move = Vector2(-1, 0)
+	await secs(0.4)
+	P.touch_move = Vector2.ZERO
+	await secs(0.2)
+	ok(car.signal_dir == 0, "indicator cancels after the turn")
+	car.linear_velocity = Vector3.ZERO
+	P.touch_move = Vector2(0, 1)
+	await secs(1.0)
+	ok(car.gear == 0 and car._lamps.reverse.visible, "reversing lights", car.gear)
+	P.touch_move = Vector2.ZERO
+	await secs(1.0)
+	# recovering the car
+	car.linear_velocity = Vector3.ZERO
+	var y := car.global_position.y
+	var top := y
+	for q in 20:
+		car.recover()
+		await secs(0.1)
+		top = maxf(top, car.global_position.y)
+	ok(top - y < 0.8, "repeated flips cannot lift the car", "%.2f m" % (top - y))
+	await secs(2.6)
+	car.global_transform = Transform3D(Basis(Vector3.FORWARD, PI) * car.global_basis, car.global_position + Vector3.UP * 1.2)
+	await secs(1.0)
+	var tipped := car.global_basis.y.y
+	car.recover()
+	await secs(1.0)
+	ok(tipped < 0.4 and car.global_basis.y.y > 0.95, "an overturned car is righted", "%.2f to %.2f" % [tipped, car.global_basis.y.y])
+	car.global_position = Vector3(-60, -40, 30)
+	await secs(1.5)
+	ok(car.global_position.y > -1.0 and City.on_road(car.global_position), "a car below the world returns to the road", car.global_position)
+	car.global_position = Vector3(130, -0.5, 30)
+	car.linear_velocity = Vector3.ZERO
+	await secs(3.0)
+	var wet := car.in_water
+	car.recover()
+	await secs(0.5)
+	ok(wet and City.on_road(car.global_position), "a car in the sea is brought ashore", car.global_position)
+	# damage and position survive the valet and a save
+	car.apply_wear(40.0)
+	P.exit_vehicle(true)
+	car = W.traffic.deliver_owned("solano", P.global_position)
+	ok(is_equal_approx(car.health, 40.0) and car._dented, "valet does not repair for free", car.health)
+	await secs(0.5)
+	car.global_transform = Transform3D(Basis(Vector3.UP, PI), Vector3(-112.2, 0.2, -230))
+	car.linear_velocity = Vector3.ZERO
+	P.enter_vehicle(car, true)
+	await secs(0.8)
+	var at := car.global_position
+	ok(Saves.save_game("slot2"), "save while driving")
+	await Game.start(Saves.read("slot2"))
+	P = main.player
+	W.traffic.max_override = 0
+	await secs(0.5)
+	car = W.traffic.owned_car
+	ok(P.vehicle == car and car.global_position.distance_to(at) < 1.0, "loading puts Kai back behind the wheel", car.global_position.distance_to(at))
+	ok(absf(car.health - 40.0) < 1.0, "car condition is saved", car.health)
+	W.traffic.clear()
+	await secs(0.2)
+	ok(P.vehicle == null and is_instance_valid(P.human) and P.human.get_parent() == P, "clearing traffic never deletes a car with Kai in it")
+	# saves from a newer game
+	var raw := FileAccess.get_file_as_string(Saves._path("slot2"))
+	var d: Dictionary = JSON.parse_string(raw)
+	d.version = Saves.VERSION + 1
+	for x in [".bak", ".old"]: if FileAccess.file_exists(Saves._path("slot2") + x): DirAccess.remove_absolute(Saves._path("slot2") + x)
+	var f := FileAccess.open(Saves._path("slot2"), FileAccess.WRITE)
+	f.store_string(JSON.stringify(d))
+	f.close()
+	ok(Saves.read("slot2").is_empty() and Saves.is_newer("slot2"), "a save from a newer version is refused and named")
+	Saves.save_game("slot2")
+	ok(FileAccess.file_exists(Saves._path("slot2") + ".old") and not Saves.read("slot2").is_empty(), "the newer save is set aside, not lost")
+	DirAccess.remove_absolute(Saves._path("slot2") + ".old")
+	d.version = 2
+	var old: Dictionary = JSON.parse_string(d.body)
+	old.erase("car")
+	old.erase("car_health")
+	d.body = JSON.stringify(old)
+	d.sum = String(d.body).sha256_text()
+	f = FileAccess.open(Saves._path("slot2"), FileAccess.WRITE)
+	f.store_string(JSON.stringify(d))
+	f.close()
+	await Game.start(Saves.read("slot2"))
+	P = main.player
+	await secs(0.3)
+	ok(is_instance_valid(W.traffic.owned_car) and W.traffic.owned_car.health == 100.0, "saves from 0.2.0 still load")
+	# photos of an earlier game are kept
+	var dir := "user://photo_test"
+	DirAccess.make_dir_recursive_absolute(dir)
+	FileAccess.open(dir + "/vice_0007.jpg", FileAccess.WRITE).close()
+	Game.photos = 0
+	ok(Player.next_photo(dir).ends_with("vice_0008.jpg"), "a new game does not overwrite old photos")
+	DirAccess.remove_absolute(dir + "/vice_0007.jpg")
+	DirAccess.remove_absolute(dir)
+	# Android back
+	Game.go_back()
+	ok(main.hud.overlay != null and get_tree().paused, "back opens the pause menu")
+	Game.go_back()
+	ok(main.hud.overlay == null and not get_tree().paused, "back closes it again")
+	# traffic indicators
+	W.traffic.max_override = 20
+	P.teleport(Vector3(-101, 0.2, 20))
+	var turning := 0
+	var bad := 0
+	for q in 60 * 25:
+		await get_tree().physics_frame
+		for c in W.traffic.cars:
+			if c.vis.lamps.left.visible or c.vis.lamps.right.visible:
+				turning += 1
+				if absf(c.turn()) < 0.5 or c.vis.lamps.left.visible != (c.turn() > 0.0): bad += 1
+	ok(turning > 60 and bad == 0, "traffic signals its turns", "%d lit frames, %d wrong" % [turning, bad])
+	ok(AudioServer.get_bus_index("UI") > 0, "interface sounds have their own bus")

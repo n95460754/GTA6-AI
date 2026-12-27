@@ -38,6 +38,11 @@ const DEF := {
 	"van": {"pos": [-12, 0.3, 452], "yaw": 0.6, "clock": 9.5, "mission": ["cold_chain", 1]},
 	"portmap": {"pos": [-20, 0.3, 440], "yaw": 3.14, "clock": 12.0, "open": true, "ui": "map"},
 	"fogday": {"pos": [-101, 0.3, 40], "yaw": 2.9, "clock": 10.0, "wx": "Fog"},
+	"crouch": {"pos": [3, 0.3, 40], "yaw": 2.6, "clock": 16.5, "crouch": true},
+	"firstperson": {"pos": [-101, 0.3, 40], "yaw": 2.9, "clock": 16.5, "cam": 2},
+	"signal": {"pos": [-101, 0.2, 40], "yaw": 3.14, "clock": 19.8, "car": "solano", "look": 0.5, "signal": -1},
+	"signalfront": {"pos": [-101, 0.2, 40], "yaw": 3.14, "clock": 16.8, "car": "vireo", "look": 2.6, "signal": -1},
+	"reverse": {"pos": [-101, 0.2, 40], "yaw": 3.14, "clock": 19.8, "car": "mesa", "look": 0.3, "back": true},
 	"menuport": {"shot": 4},
 	"tanks": {"pos": [-201, 0.3, 512], "yaw": 2.0, "clock": 17.0},
 	"touch": {"pos": [3, 0.2, 24], "yaw": 1.571, "clock": 17.2, "touch": true},
@@ -91,6 +96,10 @@ func _shot(main: Node, n: String, d: Dictionary, a: Dictionary) -> void:
 			P.cam_mode = d.get("cam", 0)
 			v.linear_velocity = -v.global_basis.z * (0.0 if d.has("look") else 9.0)
 			if d.has("look"): P.yaw += d.look
+		else: P.cam_mode = d.get("cam", 0)
+		P.set_crouch(d.has("crouch"))
+		if d.has("signal"): P.vehicle.indicate(d.signal)
+		P.touch_move = Vector2(0, 1) if d.has("back") else Vector2.ZERO
 		if d.has("talk"): Game.world.missions.start("first_light")
 		if d.has("mission"):
 			var st := {"lit": d.lit, "left_t": 61.0} if d.has("lit") else {}
@@ -108,6 +117,11 @@ func _shot(main: Node, n: String, d: Dictionary, a: Dictionary) -> void:
 	var t0 := Time.get_ticks_msec()
 	var N := int(a.frames)
 	for q in N: await RenderingServer.frame_post_draw
+	if d.has("signal"):          # wait for the lit half of the blink
+		for q in 12:
+			await RenderingServer.frame_post_draw
+			if main.player.vehicle._lamps.left.visible: break
+		await RenderingServer.frame_post_draw
 	var ms := (Time.get_ticks_msec() - t0) / float(N)
 	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [a.out, n])
 	print("SHOT %s %.0f ms/frame draws=%d prims=%d" % [n, ms, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])

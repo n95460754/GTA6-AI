@@ -174,7 +174,12 @@ func enter_game(data := {}) -> void:
 	player.cam.make_current()
 	world.spawn_cards()
 	world.stream_all_near(at)
-	world.traffic.deliver_owned(Game.owned[0], Vector3(-14, 0, 34) if fresh else at)
+	var saved: Dictionary = data.get("car", {})
+	var ride: Vehicle = null
+	if not saved.is_empty() and saved.get("id", "") in Game.owned:
+		ride = world.traffic.deliver_owned(saved.id, at, Transform3D(Basis(Vector3.UP, float(saved.yaw)), Vector3(saved.pos[0], saved.pos[1] + 0.08, saved.pos[2])))
+	else: world.traffic.deliver_owned(Game.owned[0], Vector3(-14, 0, 34) if fresh else at)
+	if ride and saved.get("inside", false): player.enter_vehicle(ride, true)
 	world.traffic.prewarm()
 	world.peds.prewarm(at)
 	world.missions.begin(data.get("mission", {}))

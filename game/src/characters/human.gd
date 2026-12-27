@@ -1,8 +1,8 @@
 class_name Human
 extends Node3D
 ## Visual character: loads a rigged GLB, fixes its materials and plays blended animations.
-const NATURAL := {"walk": 1.45, "run": 4.6, "swim": 1.4}
-const LOOPED := ["idle", "walk", "run", "talk", "phone", "photo", "wave", "sit", "fall", "swim", "tread", "drive"]
+const NATURAL := {"walk": 1.45, "run": 4.6, "swim": 1.4, "sneak": 0.95}
+const LOOPED := ["idle", "walk", "run", "talk", "phone", "photo", "wave", "sit", "fall", "swim", "tread", "drive", "crouch", "sneak"]
 static var _scenes := {}
 
 static func drop_cache() -> void:
@@ -86,6 +86,10 @@ func locomote(v: float) -> void:
 	if v < 0.15: play("idle")
 	elif v < 2.6: play("walk", clampf(v / NATURAL.walk, 0.5, 1.9))
 	else: play("run", clampf(v / NATURAL.run, 0.6, 1.6))
+
+func sneak(v: float) -> void:
+	if v < 0.12: play("crouch")
+	else: play("sneak", clampf(v / NATURAL.sneak, 0.5, 1.8))
 
 func bone_pos(b: String) -> Vector3:
 	var i := skel.find_bone(b)

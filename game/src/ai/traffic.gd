@@ -10,6 +10,7 @@ var enabled := true
 var max_override := -1
 var _t := 0.0
 var _frame := 0
+var _clock := 0.0
 var stuck_removed := 0
 
 class TrafficCar extends AnimatableBody3D:
@@ -124,6 +125,8 @@ func remove(car: TrafficCar) -> void:
 
 func clear() -> void:
 	for c in cars.duplicate(): remove(c)
+	if is_instance_valid(Game.player) and Game.player.vehicle: Game.player.exit_vehicle(true)     # never free a car with someone in it
+	note_wear()
 	for k in parked:
 		if is_instance_valid(parked[k]): parked[k].queue_free()
 	parked.clear()
@@ -142,6 +145,7 @@ func _place(car: TrafficCar) -> void:
 func _physics_process(dt: float) -> void:
 	if not enabled or Game.world == null: return
 	_frame += 1
+	_clock += dt
 	var obs: Array = []       # [position, radius, forward speed vector]
 	var P: Node3D = Game.player if is_instance_valid(Game.player) else null
 	var pv: Vehicle = P.vehicle if P else null
@@ -207,7 +211,7 @@ func _sense(car: TrafficCar, obs: Array) -> void:
 			for k in cars:
 				if k == car: continue
 				if k.v < 2.0 and k.global_position.distance_to(exit) < half + k.spec.L * 0.5 + 1.0: hold = true
-				if car.turn() > 0.5 and k.a == car.c * 0 + (car.b * 2 - car.a) and k.b == car.b and not k.on_curve and k.turn() < 0.5 and k.lane_len() - k.s < 24.0 and k.v > 1.0: hold = true
+				if car.turn() > 0.5 and k.a == car.b * 2 - car.a and k.b == car.b and not k.on_curve and k.turn() < 0.5 and k.lane_len() - k.s < 24.0 and k.v > 1.0: hold = true
 				if car.turn() > 0.5 and k.on_curve and k.b == car.b and k.dir_in().dot(car.dir_in()) < -0.5 and k.turn() < 0.5: hold = true
 		if hold and to_line - 0.2 < car.gap:
 			car.gap = maxf(0.05, to_line)
@@ -238,6 +242,11 @@ func _advance(car: TrafficCar, dt: float) -> void:
 		car.b = car.c
 		_pick_next(car)
 	_place(car)
+	var side := 0
+	if absf(car.turn()) > 0.5 and (car.on_curve or car.lane_len() - car.s < 34.0): side = -1 if car.turn() > 0.0 else 1
+	var lit := side != 0 and fmod(_clock + car.patience * 3.0, 0.72) < 0.38
+	car.vis.lamps.left.visible = lit and side < 0
+	car.vis.lamps.right.visible = lit and side > 0
 	car.wheel_spin += car.v * dt / 0.34
 	for w in car.vis.wheels:
 		if not w.has("base"): w.base = w.node.basis
@@ -360,12 +369,29 @@ func prewarm() -> void:
 	_first = true
 	for q in 60: _population()
 
-## Player's own car, delivered near a position.
-func deliver_owned(kind: String, near: Vector3) -> Vehicle:
+## Remembers the condition of the player's car before it is put away or saved.
+func note_wear() -> void:
+	if is_instance_valid(owned_car): Game.car_health[owned_car.id] = owned_car.health
+
+## Player's own car, delivered near a position or put exactly where it was saved. Damage stays until it is repaired.
+func deliver_owned(kind: String, near: Vector3, exact := Transform3D.IDENTITY) -> Vehicle:
 	if is_instance_valid(owned_car):
 		if owned_car.driver != null: return owned_car
+		note_wear()
 		owned_car.queue_free()
-	var best := Transform3D.IDENTITY
+	var best := exact if exact != Transform3D.IDENTITY else free_slot(near, owned_car)
+	var c: Array = Game.car_colors.get(kind, [0.02, 0.28, 0.27])
+	owned_car = Vehicle.make(kind, Color(c[0], c[1], c[2]))
+	Game.world.add_child(owned_car)
+	owned_car.global_transform = best
+	owned_car.reset_physics_interpolation()
+	var h := float(Game.car_health.get(kind, 100.0))
+	if h < 99.0: owned_car.apply_wear(h)
+	return owned_car
+
+## Nearest empty kerbside space.
+func free_slot(near: Vector3, ignore: Vehicle = null) -> Transform3D:
+	var best := _slot(0, 4, 1, 0)
 	var bd := INF
 	for i in 5:
 		for j in City.NJ - 1:
@@ -376,13 +402,8 @@ func deliver_owned(kind: String, near: Vector3) -> Vehicle:
 					if d > bd or d < 4.0: continue
 					var ok := true
 					for v in get_tree().get_nodes_in_group("vehicle"):
-						if v != owned_car and v.global_position.distance_to(t.origin) < 6.5: ok = false
+						if v != ignore and v.global_position.distance_to(t.origin) < 6.5: ok = false
 					if ok:
 						bd = d
 						best = t
-	var c: Array = Game.car_colors.get(kind, [0.02, 0.28, 0.27])
-	owned_car = Vehicle.make(kind, Color(c[0], c[1], c[2]))
-	Game.world.add_child(owned_car)
-	owned_car.global_transform = best
-	owned_car.reset_physics_interpolation()
-	return owned_car
+	return best
