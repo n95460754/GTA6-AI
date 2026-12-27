@@ -40,5 +40,7 @@ jobs:
         run: SKIP_IMPORT=1 Scripts/test.sh d e f g
       - name: Tests h, i, j, stress
         run: SKIP_IMPORT=1 Scripts/test.sh h i j stress
+      - name: Tests k, l
+        run: SKIP_IMPORT=1 Scripts/test.sh k l
       - name: Bulgarian translation
         run: python3 Scripts/i18n_check.py

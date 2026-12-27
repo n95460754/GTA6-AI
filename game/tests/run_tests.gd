@@ -1,6 +1,6 @@
 extends Node
 ## Headless integration tests against the real game, no mocks.
-## godot --headless --fixed-fps 60 --path game res://tests/run_tests.tscn -- group=a|b|c|d|e|f|g|h|i|j|all
+## godot --headless --fixed-fps 60 --path game res://tests/run_tests.tscn -- group=a|b|c|d|e|f|g|h|i|j|k|l|all
 var passed := 0
 var failed := 0
 var main: Node
@@ -48,6 +48,8 @@ func _ready() -> void:
 		if g in ["h", "all"]: await _h()
 		if g in ["i", "all"]: await _i()
 		if g in ["j", "all"]: await _j()
+		if g in ["k", "all"]: await _k()
+		if g in ["l", "all"]: await _l()
 	for s in Saves.SLOTS:
 		for x in ["", ".bak"]:
 			if had.get(s + x, false) == false and FileAccess.file_exists(Saves._path(s) + x): DirAccess.remove_absolute(Saves._path(s) + x)
@@ -298,7 +300,7 @@ func _b() -> void:
 				r[2] = "cross"
 				stepped += 1
 				if W.signal_state(r[1], W.peds._parity(p)) != 2: illegal += 1
-			elif r[2] == "cross" and p.state == "walk":
+			elif r[2] == "cross" and p.state in ["walk", "toshop"]:     # some go straight into a shop
 				r[2] = "done"
 				if p.global_position.distance_to(r[0]) < 2.0: arrived += 1
 				else: print("  stopped short by %.1f m" % p.global_position.distance_to(r[0]))
@@ -1690,3 +1692,145 @@ func _j() -> void:
 	await Game.start(base)
 	P = main.player
 	ok(Game.choices.is_empty() and is_instance_valid(P), "saves without decisions load")
+
+# ------------------------------------------------ k: 0.6.0 image scaling, preloading, new movements, overtaking, ambulance
+func _k() -> void:
+	# bug 15: how the picture is stretched below full resolution
+	var vp := SubViewport.new()
+	add_child(vp)
+	var was := [Settings.renderer, Settings.v.aa, Settings.v.scale]
+	Settings.renderer = "forward_plus"
+	var got := []
+	for q in [[2, 0.55], [2, 1.0], [1, 0.67], [0, 0.55]]:
+		Settings.v.aa = q[0]
+		Settings.v.scale = q[1]
+		Settings.apply_viewport(vp)
+		got.append([vp.scaling_3d_mode, vp.use_taa])
+	ok(got == [[Viewport.SCALING_3D_MODE_FSR2, false], [Viewport.SCALING_3D_MODE_BILINEAR, true], [Viewport.SCALING_3D_MODE_BILINEAR, false], [Viewport.SCALING_3D_MODE_BILINEAR, false]], "no preset uses the filter that rounded distant windows", got)
+	Settings.renderer = was[0]; Settings.v.aa = was[1]; Settings.v.scale = was[2]
+	vp.free()
+	# bug 16: everything that moves is loaded before the menu appears
+	var missing := []
+	for w in Human.CAST: if not Human._scenes.has(w): missing.append(w)
+	for k in Vehicle.SPECS.keys() + Boat.BOATS.keys(): if not Vehicle._tpl.has(k) or not Vehicle._lamp_mesh.has(k) and not Boat.BOATS.has(k): missing.append(k)
+	ok(missing.is_empty(), "people and vehicles are loaded before play", missing)
+	# settings of 0.5.0 had one slider for traffic and crowds
+	var c := ConfigFile.new()
+	c.set_value("settings", "preset", 6)
+	c.set_value("settings", "density", 0.4)
+	var keep := FileAccess.get_file_as_string(Settings.PATH) if FileAccess.file_exists(Settings.PATH) else ""
+	var had: Dictionary = Settings.v.duplicate(true)
+	c.save(Settings.PATH)
+	Settings.load_cfg()
+	ok(is_equal_approx(Settings.v.traffic, 0.4) and is_equal_approx(Settings.v.density, 0.4), "old settings carry over to the new traffic slider", Settings.v.traffic)
+	Settings.v = had
+	if keep != "":
+		var fa := FileAccess.open(Settings.PATH, FileAccess.WRITE)
+		fa.store_string(keep)
+		fa.close()
+	else: DirAccess.remove_absolute(Settings.PATH)
+	await _game()
+	_empty_streets()
+	await secs(0.3)
+	# new movements
+	P.teleport(Vector3(4, 0.2, 40), PI)
+	P.stamina = 100.0
+	P.touch_move = Vector2(0, -1)
+	P.touch_run = true
+	P.touch_sprint = true
+	await secs(1.2)
+	var a1 := P.human.current
+	P.touch_sprint = false
+	await secs(1.0)
+	ok(a1 == "sprint" and P.human.current == "run", "sprinting has its own movement", [a1, P.human.current])
+	P.touch_run = false
+	P.touch_move = Vector2.ZERO
+	var seen := {}
+	for size in [Vector3(4, 1.6, 4), Vector3(4, 1.0, 0.12)]:
+		_climb_at(size)
+		for q in 150:
+			await get_tree().physics_frame
+			seen[P.human.current] = true
+	ok(seen.has("climb") and seen.has("vault"), "climbing and vaulting have their own movements", seen.keys())
+	# a parked van blocks the lane: cars drive around it and never touch it
+	var T: Node3D = W.traffic
+	P.teleport(Vector3(-112, 0.2, 20))
+	await secs(0.3)
+	T.clear()
+	T.max_override = 0
+	var car = T.spawn(Vector2i(1, 3), Vector2i(1, 4), 2.0, "solano")
+	var van := Vehicle.make("porter", Color.WHITE)
+	W.add_child(van)
+	van.global_transform = Transform3D(Basis.looking_at(car.dir_in()), car.lane_start() + car.dir_in() * 42.0 + Vector3.UP * 0.15)
+	van.reset_physics_interpolation()
+	var closest := INF
+	var widest := 0.0
+	var passed_it := false
+	for q in 60 * 25:
+		await get_tree().physics_frame
+		var l := van.to_local(car.global_position)
+		closest = minf(closest, maxf(absf(l.x) - (van.spec.W + car.spec.W) * 0.5, absf(l.z) - (van.spec.L + car.spec.L) * 0.5))
+		widest = maxf(widest, car.lat)
+		if car.s > 66.0 and not car.on_curve:
+			passed_it = true
+			break
+	ok(passed_it and closest > 0.15 and widest > 1.5, "a car overtakes a parked van", "%.2f m apart, %.1f m to the side" % [closest, widest])
+	# the ambulance has to get around it as well
+	T.clear()
+	T.max_override = 0
+	var amb0 = T.rescue(Vector2i(1, 3), Vector2i(1, 4), 2.0)
+	ok(await until(func() -> bool: return amb0.s > 66.0 or amb0.on_curve, 20.0), "the ambulance drives around a parked van")
+	# with traffic coming the other way it waits first
+	van.free()
+	T.clear()
+	T.max_override = 0
+	car = T.spawn(Vector2i(1, 3), Vector2i(1, 4), 2.0, "solano")
+	var other = T.spawn(Vector2i(1, 4), Vector2i(1, 3), 0.0, "mesa")
+	other.v0 = 9.0
+	van = Vehicle.make("porter", Color.WHITE)
+	W.add_child(van)
+	van.global_transform = Transform3D(Basis.looking_at(car.dir_in()), car.lane_start() + car.dir_in() * 42.0 + Vector3.UP * 0.15)
+	var gap := INF
+	passed_it = false
+	for q in 60 * 40:
+		await get_tree().physics_frame
+		if is_instance_valid(other) and is_instance_valid(car): gap = minf(gap, car.global_position.distance_to(other.global_position))
+		if is_instance_valid(car) and car.s > 66.0: passed_it = true
+		if passed_it: break
+	ok(passed_it and gap > 2.1, "overtaking waits for oncoming traffic", "%.1f m between the cars" % gap)
+	van.free()
+	T.clear()
+	T.max_override = 0
+	# ambulance: traffic pulls over, it gets past and turns its siren off at the end
+	var slow = T.spawn(Vector2i(1, 3), Vector2i(1, 4), 34.0, "solano")
+	slow.v0 = 5.0
+	slow.v = 4.0
+	var amb = T.rescue(Vector2i(1, 3), Vector2i(1, 4), 0.0)
+	var made_room := false
+	var ahead := false
+	var touch := INF
+	for q in 60 * 25:
+		await get_tree().physics_frame
+		if not is_instance_valid(slow) or not is_instance_valid(amb): break
+		made_room = made_room or (slow.aside and slow.lat < -0.8)
+		if not amb.on_curve and not slow.on_curve and amb.a == slow.a:
+			var l = slow.to_local(amb.global_position)
+			touch = minf(touch, maxf(absf(l.x) - (amb.spec.W + slow.spec.W) * 0.5, absf(l.z) - (amb.spec.L + slow.spec.L) * 0.5))
+			if l.z < -7.0: ahead = true
+		if ahead: break
+	ok(made_room and ahead and touch > 0.1, "cars make room for the ambulance", "%.2f m apart" % touch)
+	ok(amb.horn.playing and T.siren_near(amb.global_position), "the siren sounds")
+	amb.siren_t = Rescue.TIME
+	await secs(0.6)
+	ok(not amb.siren and not amb.horn.playing, "the siren ends")
+	T.clear()
+	# ordinary play calls one by itself
+	T.max_override = -1
+	Game.clock = 17.5
+	T._call_t = 0.0
+	var came := await until(func() -> bool: return T.cars.any(func(k) -> bool: return k.siren), 20.0)
+	ok(came and T._call_t > 100.0, "an ambulance is called during play")
+	_empty_streets()
+
+func _l() -> void:
+	await _game()

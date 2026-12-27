@@ -69,6 +69,8 @@ const DEF := {
 	"fare": {"pos": [-101, 0.2, 40], "yaw": 3.14, "clock": 14.0, "mission": ["night_fares", 1], "fare": true},
 	"controls": {"pos": [3, 0.2, 24], "yaw": 1.571, "clock": 17.2, "ui": "controls"},
 	"tanks": {"pos": [-201, 0.3, 512], "yaw": 2.0, "clock": 17.0},
+	"ambulance": {"pos": [-106, 0.2, 22], "yaw": 3.0, "clock": 19.9, "amb": true},
+	"sprint": {"pos": [3, 0.2, 40], "yaw": 2.2, "clock": 16.5, "sprint": true},
 	"touch": {"pos": [3, 0.2, 24], "yaw": 1.571, "clock": 17.2, "touch": true},
 }
 func _ready() -> void:
@@ -166,6 +168,22 @@ func _shot(main: Node, n: String, d: Dictionary, a: Dictionary) -> void:
 				await Game.world.cabs.board(c, City.CAFE, true)
 				P.cam_mode = d.get("cam", 0)
 				P.yaw += d.look
+		if d.has("sprint"):
+			P.touch_move = Vector2(0, -1)
+			P.touch_run = true
+			P.touch_sprint = true
+		if d.has("amb"):
+			for o in Game.world.traffic.cars.duplicate(): Game.world.traffic.remove(o)
+			var s1: Node3D = Game.world.traffic.spawn(Vector2i(1, 4), Vector2i(1, 5), 48.0, "mesa")
+			s1.v0 = 4.0
+			var s2: Node3D = Game.world.traffic.rescue(Vector2i(1, 4), Vector2i(1, 5), 33.0)
+			s1.hold = true
+			s2.hold = true
+			s2.v = 0.0
+			s1.v = 0.0
+			s2.lat = 1.75
+			s1.lat = -1.2
+			s2.lat_to = 1.75
 		if d.has("rider"):
 			var h := Human.make("ped06")
 			Game.world.add_child(h)
@@ -194,4 +212,6 @@ func _shot(main: Node, n: String, d: Dictionary, a: Dictionary) -> void:
 		main.hud.cinema(false)
 		main.hud.hide_line()
 		main.player.cam.make_current()
+	main.player.touch_run = false
+	main.player.touch_sprint = false
 	if d.has("car") or d.has("boat"): main.player.exit_vehicle(true)

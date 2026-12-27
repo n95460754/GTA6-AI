@@ -40,6 +40,16 @@ class TrafficCar extends AnimatableBody3D:
 	var plan: Array[Vector2i] = []
 	var goal: Array = []          # [from node, to node, metres along the lane]
 	var full_stop := 0.0          # seconds spent standing at a stop sign
+	var lat := 0.0                # metres left of the lane centre, negative towards the kerb
+	var lat_to := 0.0
+	var lat_max := 0.3            # sideways metres per metre driven
+	var slope := 0.0
+	var pass_end := -1.0          # lane position where overtaking is over
+	var siren := false
+	var siren_t := 0.0
+	var flash: Array = []
+	var horn: AudioStreamPlayer3D
+	var aside := false            # making room for an ambulance
 
 	func arrived() -> bool: return goal.size() > 0 and not on_curve and a == goal[0] and b == goal[1] and v < 0.5 and float(goal[2]) - s < 4.0
 
@@ -54,10 +64,18 @@ class TrafficCar extends AnimatableBody3D:
 		return p
 	func _flat(q: float) -> Vector3:
 		if not on_curve:
-			if q <= lane_len(): return lane_start() + dir_in() * q
+			if q <= lane_len():
+				var d := dir_in()
+				return lane_start() + d * q - right(d) * offset(q)
 			return _curve(clampf((q - lane_len()) / maxf(curve_len, 1.0), 0.0, 1.0))
 		if q <= curve_len: return _curve(maxf(q, 0.0) / curve_len)
 		return _curve(1.0) + dir_out() * (q - curve_len)
+	## Sideways offset at a point of the lane: the way ahead leads from where the car is now to where it wants to be.
+	## It fades out towards both junctions.
+	func offset(q: float) -> float:
+		if lat == 0.0 and lat_to == 0.0: return 0.0
+		var o := move_toward(lat, lat_to, (q - s) * lat_max) if q >= s else lat - slope * (s - q)
+		return o * smoothstep(0.0, 9.0, q) * smoothstep(0.0, 9.0, lane_len() - q)
 	func _curve(t: float) -> Vector3:
 		var n := City.node_pos(b.x, b.y)
 		var d1 := dir_in()
@@ -81,7 +99,7 @@ func hour_factor() -> float:
 
 func target_count() -> int:
 	if max_override >= 0: return max_override
-	return int(26.0 * float(Settings.v.density) * hour_factor() * (0.75 if Game.wx[1] > 0.6 else 1.0))
+	return int(26.0 * float(Settings.v.traffic) * hour_factor() * (0.75 if Game.wx[1] > 0.6 else 1.0))
 
 func _neighbours(n: Vector2i) -> Array[Vector2i]:
 	return City.links(n)
@@ -182,13 +200,14 @@ func _physics_process(dt: float) -> void:
 	for v in get_tree().get_nodes_in_group("vehicle"):
 		if v is Boat: continue
 		if v.driver != null or v.linear_velocity.length() > 0.4 or City.on_road(v.global_position):
-			for q in [-0.3, 0.3]: obs.append([v.global_position + v.global_basis.z * v.spec.L * q, v.spec.W * 0.48, v.linear_velocity, null])
+			for q in [-0.3, 0.3]: obs.append([v.global_position + v.global_basis.z * v.spec.L * q, v.spec.W * 0.48, v.linear_velocity, null, v])
+	_sirens.assign(cars.filter(func(c: TrafficCar) -> bool: return c.siren))
 	for q in Game.world.peds.crossing_positions(): obs.append([q, 0.9, Vector3.ZERO, null])
 	for i in range(cars.size() - 1, -1, -1):
 		var car := cars[i]
 		if (i + _frame) % 4 == 0: _sense(car, obs)
 		_advance(car, dt)
-		if pv and not car.keep and _will_hit(car, pv): _promote(car)
+		if pv and not car.keep and car.flash.is_empty() and _will_hit(car, pv): _promote(car)
 	_t -= dt
 	if _t < 0.0:
 		_t = 0.25
@@ -197,6 +216,8 @@ func _physics_process(dt: float) -> void:
 func _sense(car: TrafficCar, obs: Array) -> void:
 	car.gap = 1000.0
 	car.gap_v = 0.0
+	if car.siren: _drive_siren(car)
+	elif not _sirens.is_empty() or car.aside: _make_room(car)
 	var half: float = car.spec.L * 0.5
 	var here := car.global_position
 	var fw := -car.global_basis.z
@@ -209,7 +230,7 @@ func _sense(car: TrafficCar, obs: Array) -> void:
 		var d := k.global_position.distance_to(here)
 		if d < look + 12.0:
 			var kf := -k.global_basis.z
-			for q in ([-0.32, 0.32] if k.spec.L < 7.0 else [-0.38, 0.0, 0.38]): list.append([k.global_position - kf * k.spec.L * q, k.spec.W * 0.5, kf * k.v, k])
+			for q in ([-0.32, 0.32] if k.spec.L < 7.0 else [-0.38, 0.0, 0.38]): list.append([k.global_position - kf * k.spec.L * q, k.spec.W * 0.5, kf * k.v, k, k])
 	if not list.is_empty():
 		var q := half + 0.5
 		while q < half + look:
@@ -226,6 +247,7 @@ func _sense(car: TrafficCar, obs: Array) -> void:
 					hit = true
 					car.gap = maxf(0.05, q - half - 0.6)
 					car.gap_v = maxf(0.0, o[2].dot(fw))
+					_blocked_by(car, o, half)
 					break
 			if hit: break
 			q += 1.3
@@ -262,6 +284,11 @@ func _sense(car: TrafficCar, obs: Array) -> void:
 		var axis := 0 if absf(car.dir_in().z) > 0.5 else 1
 		var st: int = Game.world.signal_state(axis, (car.b.x + car.b.y) % 2)
 		var hold := st == 2 or (st == 1 and to_line > car.v * car.v / 9.0)
+		if car.siren and hold:           # crosses on red, but only through an empty junction
+			hold = false
+			for k in cars:
+				if k != car and k.b == car.b and k.on_curve: hold = true
+			for q in Game.world.peds.crossing_positions(): if q.distance_to(City.node_pos(car.b.x, car.b.y)) < 17.0: hold = true
 		if not hold and to_line < 7.0:
 			var exit := car._curve(1.0) + car.dir_out() * 3.0
 			for k in cars:
@@ -277,12 +304,23 @@ func _sense(car: TrafficCar, obs: Array) -> void:
 static func has_stop(a: Vector2i, b: Vector2i) -> bool: return b == Vector2i(5, 0) and a.x == 5
 
 func _advance(car: TrafficCar, dt: float) -> void:
-	var v0 := car.v0 * (0.8 if Game.wet > 0.5 else 1.0)
+	var v0 := car.v0 * lerpf(1.0, 0.78, Game.wet) * (0.75 if Game.wx[2] > 0.012 else 1.0)       # slower on a wet road and in fog
+	if car.pass_end >= 0.0:
+		v0 = minf(v0, 7.5)
+		if car.on_curve or car.s > car.pass_end:
+			car.pass_end = -1.0
+			car.lat_to = 0.0
+			car.lat_max = 0.3
+	if car.aside: v0 = minf(v0, 3.0)
+	if car.siren and not car.on_curve and car.lane_len() - car.s < 20.0 and Game.world.signal_state(0 if absf(car.dir_in().z) > 0.5 else 1, (car.b.x + car.b.y) % 2) == 2: v0 = 5.0
+	var lat0 := car.lat
+	car.lat = 0.0 if car.on_curve else move_toward(car.lat, car.lat_to, car.v * dt * car.lat_max)
+	car.slope = lerpf(car.slope, (car.lat - lat0) / maxf(car.v * dt, 0.001) if car.v > 0.2 else car.slope, 1.0 - exp(-6.0 * dt))
 	if car.on_curve: v0 = minf(v0, 5.2 if absf(car.turn()) > 0.5 else v0)
 	elif car.lane_len() - car.s < 22.0 and absf(car.turn()) > 0.5: v0 = minf(v0, 5.5 + (car.lane_len() - car.s) * 0.3)
 	# Intelligent Driver Model
 	var dvv := car.v - car.gap_v
-	var want := 1.8 + maxf(0.0, car.v * 1.25 + car.v * dvv / (2.0 * sqrt(1.9 * 3.0)))
+	var want := 1.8 + maxf(0.0, car.v * lerpf(1.25, 1.7, Game.wet) + car.v * dvv / (2.0 * sqrt(1.9 * 3.0)))
 	var acc := 1.9 * (1.0 - pow(car.v / maxf(v0, 0.1), 4.0) - pow(want / maxf(car.gap, 0.05), 2.0))
 	acc = clampf(acc, -8.5, 2.2)
 	car.gap = maxf(0.05, car.gap - maxf(0.0, car.v - car.gap_v) * dt)
@@ -303,13 +341,105 @@ func _advance(car: TrafficCar, dt: float) -> void:
 	_place(car)
 	var side := 0
 	if absf(car.turn()) > 0.5 and (car.on_curve or car.lane_len() - car.s < 34.0): side = -1 if car.turn() > 0.0 else 1
+	elif car.pass_end >= 0.0: side = -1
+	elif car.lat > 0.6 and car.lat_to == 0.0 or car.aside: side = 1
 	var lit := side != 0 and fmod(_clock + car.patience * 3.0, 0.72) < 0.38
 	car.vis.lamps.left.visible = lit and side < 0
 	car.vis.lamps.right.visible = lit and side > 0
+	if not car.flash.is_empty():
+		Rescue.blink(car, _clock)
+		if car.siren:
+			car.siren_t += dt
+			if car.siren_t > Rescue.TIME:
+				car.siren = false
+				car.lat_to = 0.0
+				car.v0 = 12.0
+				car.horn.stop()
 	car.wheel_spin += car.v * dt / 0.34
 	for w in car.vis.wheels:
 		if not w.has("base"): w.base = w.node.basis
 		w.node.basis = Basis(Vector3.RIGHT, fposmod(car.wheel_spin, TAU)) * w.base
+
+var _sirens: Array[TrafficCar] = []
+
+## Something stands in the lane ahead. Parked and waiting vehicles are overtaken when the other lane is free
+## far enough; until then the car waits with enough room to pull out.
+func _blocked_by(car: TrafficCar, o: Array, half: float) -> void:
+	if car.on_curve or car.pass_end >= 0.0 or car.aside or car.hold or o.size() < 5 or o[2].length() > 0.3: return
+	var it: Node3D = o[4]
+	if it is TrafficCar and not (it.hold or it.arrived() or it.keep and it.stuck > 3.0): return
+	if it is Vehicle and it.driver != null and it.linear_velocity.length() > 0.2: return
+	var d := car.dir_in()
+	if absf(d.dot(-it.global_basis.z)) < 0.8 and it is Vehicle: return      # lies across the road
+	var rel := it.global_position - (car.lane_start() + d * car.s)
+	var left := -TrafficCar.right(d)
+	var need: float = rel.dot(left) + (it.spec.W + car.spec.W) * 0.5 + 0.45
+	if need < 0.3 or need > 4.4: return
+	var end: float = car.s + rel.dot(d) + it.spec.L * 0.5 + half + 1.0
+	if car.lane_len() - end < 18.0: return
+	if way_free(car, end, it):
+		car.pass_end = end
+		car.lat_to = need
+		car.lat_max = clampf(need / maxf(car.gap + 1.0, 0.5), 0.3, 1.0)
+	else: car.gap = maxf(0.05, car.gap - 6.0)
+
+## Nobody comes towards the car while it is on the wrong side, and there is a place to return to.
+func way_free(car: TrafficCar, end: float, around: Node3D) -> bool:
+	var d := car.dir_in()
+	var left := -TrafficCar.right(d)
+	var from := car.lane_start() + d * car.s
+	var L := end - car.s + 8.0
+	var all: Array = []
+	for k in cars: if k != car: all.append([k, k.v])
+	for v in get_tree().get_nodes_in_group("vehicle"): if not v is Boat: all.append([v, v.linear_velocity.length()])
+	for q in all:
+		var k: Node3D = q[0]
+		if k == around: continue
+		var rel := k.global_position - from
+		var along := rel.dot(d)
+		var side := rel.dot(left)
+		if absf(rel.y) > 3.0: continue
+		if side > 1.6 and side < 6.8 and along > -3.0 and along < L + maxf(q[1], 6.0) * L / 5.0 + 6.0 and (-k.global_basis.z).dot(d) < 0.3: return false
+		if absf(side) < 1.6 and along > end - car.s - 2.0 and along < L + 6.0: return false
+	return true
+
+## Pulls over to the kerb while an ambulance passes.
+func _make_room(car: TrafficCar) -> void:
+	var was := car.aside
+	car.aside = false
+	for k in _sirens:
+		if k == car or car.on_curve: continue
+		var d := car.dir_in()
+		var rel := k.global_position - car.global_position
+		if absf(rel.dot(TrafficCar.right(d))) > 9.0 or absf(rel.y) > 3.0: continue
+		var along := rel.dot(d)
+		var same: bool = k.dir_in().dot(d) > 0.9
+		if car.lane_len() - car.s < 16.0: continue
+		if (same and along < 7.0 and along > -55.0) or (not same and k.dir_in().dot(d) < -0.9 and along > -4.0 and along < 45.0): car.aside = true
+	if car.aside and car.pass_end < 0.0: car.lat_to = -1.2
+	elif was and car.pass_end < 0.0: car.lat_to = 0.0
+
+func siren_near(at: Vector3) -> bool:
+	for k in _sirens: if is_instance_valid(k) and k.global_position.distance_to(at) < 45.0: return true
+	return false
+
+func _drive_siren(car: TrafficCar) -> void:
+	if car.pass_end >= 0.0: return
+	car.lat_to = 0.0
+	if car.on_curve: return
+	for k in cars:
+		if k == car: continue
+		var rel := k.global_position - car.global_position
+		var along := rel.dot(car.dir_in())
+		if along > -7.0 and along < 45.0 and absf(rel.dot(TrafficCar.right(car.dir_in()))) < 4.4 and k.dir_in().dot(car.dir_in()) > 0.9: car.lat_to = 1.75
+
+## Sends an ambulance through the streets around the camera.
+func rescue(a: Vector2i, b: Vector2i, s: float) -> TrafficCar:
+	var car := spawn(a, b, s, "porter")
+	car.siren = true
+	car.v0 = 17.0
+	Rescue.dress(car)
+	return car
 
 func _will_hit(car: TrafficCar, pv: Vehicle) -> bool:
 	var rel := pv.linear_velocity + car.global_basis.z * car.v
@@ -366,7 +496,9 @@ func _population() -> void:
 		elif c.driver and d > 50.0:
 			c.driver.queue_free()
 			c.driver = null
-	if cars.size() < target_count():
+	_call_t -= 0.25
+	var urgent := _call_t < 0.0 and max_override < 0 and target_count() > 3
+	if cars.size() < target_count() or urgent:
 		for tries in 6:
 			var n := Vector2i(randi() % 5, randi() % City.NJ)
 			if at.x > 150.0 or (at.x > -80.0 and at.x < 150.0 and absf(at.z - Key.BZ) < 160.0 and tries < 2): n = Vector2i(5, randi() % Key.NODES.size())
@@ -388,7 +520,10 @@ func _population() -> void:
 			for v in get_tree().get_nodes_in_group("vehicle"):
 				if v.global_position.distance_to(p) < 12.0: free = false
 			if free:
-				spawn(n, m, s)
+				if urgent and d > 95.0 and n.x < 5:
+					rescue(n, m, s)
+					_call_t = randf_range(170.0, 340.0)
+				else: spawn(n, m, s)
 				break
 	_parking(at, cam)
 
@@ -398,7 +533,7 @@ func _slot(i: int, j: int, side: int, q: int) -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, PI if side < 0 else 0.0), Vector3(x, 0.12, City.ST[j] + 21.0 + q * 8.2))
 
 func _parking(at: Vector3, cam: Camera3D) -> void:
-	var limit := int(12 * float(Settings.v.density))
+	var limit := int(12 * float(Settings.v.traffic))
 	for k in parked.keys():
 		var v: Variant = parked[k]
 		if not is_instance_valid(v): parked.erase(k)
@@ -447,6 +582,7 @@ func _parking(at: Vector3, cam: Camera3D) -> void:
 		return
 	_first = false
 var _first := true
+var _call_t := 150.0            ## until the next ambulance
 
 func prewarm() -> void:
 	_first = true

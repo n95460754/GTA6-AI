@@ -159,6 +159,7 @@ func shut_down(code := 0) -> void:
 	Vehicle._tpl.clear()
 	Vehicle._lamp_mesh.clear()
 	Boat._tex = null
+	Rescue.drop_cache()
 	Mats.m.clear()
 	Mats.props.clear()
 	Mats.noise = null

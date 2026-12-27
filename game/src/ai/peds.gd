@@ -145,7 +145,7 @@ func _tick(p: Ped, dt: float, P: Node3D) -> void:
 			_face(p, p.target, dt)
 			var ax := p.cross_axis
 			var g: float = Game.world.green_age(1 - ax, _parity(p))
-			if Game.world.signal_state(ax, _parity(p)) == 2 and g > 0.8 and g < 4.0: p.state = "cross"
+			if Game.world.signal_state(ax, _parity(p)) == 2 and not Game.world.traffic.siren_near(p.global_position) and g > 0.8 and g < 4.0: p.state = "cross"
 		"cross":
 			if _step(p, p.target, maxf(want, 1.7), dt):
 				p.block = p.next_block
