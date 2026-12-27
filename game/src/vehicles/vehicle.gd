@@ -3,9 +3,9 @@ extends RigidBody3D
 ## Simulated car: ray suspension, friction-circle tyres, torque curve, automatic gearbox, damage.
 const SPECS := {
 	"vireo": {"name": "Vireo GT", "m": 1420.0, "L": 4.42, "W": 1.94, "H": 1.22, "tq": 610.0, "red": 7600.0, "gears": [3.4, 2.2, 1.6, 1.25, 1.0, 0.82], "fin": 3.6, "k": 52000.0, "c": 4300.0, "rest": 0.13, "mu": 1.28, "steer": 0.60, "drive": "r", "eng": "engine_v8", "cd": 0.36, "price": 4200},
-	"solano": {"name": "Solano", "m": 1480.0, "L": 4.78, "W": 1.86, "H": 1.45, "tq": 300.0, "red": 6300.0, "gears": [3.7, 2.1, 1.4, 1.05, 0.82], "fin": 3.9, "k": 34000.0, "c": 3300.0, "rest": 0.18, "mu": 1.02, "steer": 0.62, "drive": "f", "eng": "engine_i4", "cd": 0.42, "price": 0},
-	"mesa": {"name": "Mesa Trail", "m": 2150.0, "L": 4.82, "W": 1.98, "H": 1.78, "tq": 520.0, "red": 5600.0, "gears": [4.0, 2.4, 1.55, 1.15, 0.85], "fin": 3.7, "k": 44000.0, "c": 4600.0, "rest": 0.24, "mu": 0.98, "steer": 0.62, "drive": "a", "eng": "engine_v8", "cd": 0.62, "price": 2600},
-	"porter": {"name": "Porter", "m": 2350.0, "L": 5.35, "W": 2.02, "H": 2.33, "tq": 400.0, "red": 4500.0, "gears": [4.4, 2.6, 1.6, 1.1, 0.85], "fin": 3.9, "k": 48000.0, "c": 5000.0, "rest": 0.20, "mu": 0.90, "steer": 0.62, "drive": "r", "eng": "engine_diesel", "cd": 0.85, "price": 1500},
+	"solano": {"name": "Solano", "m": 1480.0, "L": 4.78, "W": 1.86, "H": 1.45, "tq": 345.0, "red": 6300.0, "gears": [3.7, 2.1, 1.4, 1.05, 0.82], "fin": 3.9, "k": 34000.0, "c": 3300.0, "rest": 0.18, "mu": 1.02, "steer": 0.62, "drive": "f", "eng": "engine_i4", "cd": 0.42, "price": 0},
+	"mesa": {"name": "Mesa Trail", "m": 2150.0, "L": 4.82, "W": 1.98, "H": 1.78, "tq": 600.0, "red": 5600.0, "gears": [4.0, 2.4, 1.55, 1.15, 0.85], "fin": 3.7, "k": 44000.0, "c": 4600.0, "rest": 0.24, "mu": 0.98, "steer": 0.62, "drive": "a", "eng": "engine_v8", "cd": 0.62, "price": 2600},
+	"porter": {"name": "Porter", "m": 2350.0, "L": 5.35, "W": 2.02, "H": 2.33, "tq": 560.0, "red": 4500.0, "gears": [4.4, 2.6, 1.6, 1.1, 0.85], "fin": 3.9, "k": 48000.0, "c": 5000.0, "rest": 0.20, "mu": 0.90, "steer": 0.62, "drive": "r", "eng": "engine_diesel", "cd": 0.85, "price": 1500},
 	"coastliner": {"name": "Coastliner", "m": 9800.0, "L": 10.8, "W": 2.5, "H": 3.02, "tq": 1500.0, "red": 2700.0, "gears": [5.4, 3.0, 1.8, 1.2, 0.9], "fin": 4.4, "k": 190000.0, "c": 21000.0, "rest": 0.22, "mu": 0.84, "steer": 0.72, "drive": "r", "eng": "engine_diesel", "cd": 2.4, "price": 0},
 }
 const PAINTS := [Color(0.55, 0.02, 0.03), Color(0.03, 0.03, 0.035), Color(0.80, 0.80, 0.78), Color(0.02, 0.10, 0.32), Color(0.95, 0.42, 0.05), Color(0.02, 0.28, 0.27), Color(0.42, 0.44, 0.47), Color(0.85, 0.65, 0.10), Color(0.30, 0.05, 0.30), Color(0.55, 0.75, 0.80)]
@@ -260,7 +260,7 @@ func _physics_process(dt: float) -> void:
 			want *= fall / cap
 		w.slip = clampf((cap - 1.0) * 0.8, 0.0, 1.0) * clampf(pv.length() * 0.15, 0.0, 1.0)
 		maxslip = maxf(maxslip, w.slip)
-		var at := off + up * (0.18 * spec.H)              # raises the roll centre a little for stability
+		var at = off + up * (0.18 * spec.H)              # raises the roll centre a little for stability
 		apply_force(fw * want.x + rt * want.y, at)
 		w.omega = vl / w.r if not (_hand and not w.front) else 0.0
 	apply_central_force(-linear_velocity * linear_velocity.length() * 0.62 * spec.cd * spec.W * 0.9 - linear_velocity * 14.0)
@@ -275,7 +275,7 @@ func _physics_process(dt: float) -> void:
 	_skid.volume_db = lerpf(_skid.volume_db, linear_to_db(maxf(0.0001, maxslip * 0.55 * (1.0 - Game.wet * 0.6))), 0.25)
 	if maxslip > 0.1 and not _skid.playing: _skid.play()
 	elif maxslip < 0.02 and _skid.volume_db < -50: _skid.stop()
-	var night := on and (Game.night_amount() > 0.25 or manual_lights or Game.wx[2] > 0.004)
+	var night = on and (Game.night_amount() > 0.25 or manual_lights or Game.wx[2] > 0.004)
 	for l in _beams: l.visible = night
 	if _head_m: _head_m.emission_energy_multiplier = 5.0 if night else (0.6 if on else 0.0)
 	if _tail_m: _tail_m.emission_energy_multiplier = 5.0 if on and brake > 0.1 else (1.4 if night else 0.0)

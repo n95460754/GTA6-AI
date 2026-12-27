@@ -78,6 +78,9 @@ func build() -> void:
 	peds = preload("res://src/ai/peds.gd").new()
 	peds.name = "Peds"
 	add_child(peds)
+	missions = Missions.new()
+	missions.name = "Missions"
+	add_child(missions)
 	Settings.changed.connect(apply_quality)
 	apply_quality()
 	_update_sky(0.0)
@@ -449,7 +452,7 @@ func _process(dt: float) -> void:
 	if cam == null: return
 	var c := cam.global_position
 	ocean.position.z = snappedf(c.z, 1.7)
-	var inside := is_instance_valid(Game.player) and Game.player.inside_car()
+	var inside = is_instance_valid(Game.player) and Game.player.inside_car()
 	rain.emitting = Game.wx[1] > 0.03
 	rain.global_position = c + Vector3(0, 11, 0) - cam.global_basis.z * 6.0
 	rain.visible = not (inside and Game.player.first_person())
@@ -557,7 +560,7 @@ func add_interact(pos: Vector3, r: float, label: String, fn: Callable, when := C
 	return d
 
 func _poi() -> void:
-	add_interact(Vector3(-20.0, 0.15, 24.0), 3.0, "Buy a mango smoothie ($8)", func() -> void:
+	add_interact(Vector3(-20.6, 0.15, 18.5), 2.6, "Buy a mango smoothie ($8)", func() -> void:
 		if Game.energy > 98.0: Game.toast.emit("You are already full of energy")
 		elif Game.pay(-8):
 			Game.energy = 100.0

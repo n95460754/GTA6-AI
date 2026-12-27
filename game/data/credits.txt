@@ -1,0 +1,17 @@
+PROJECT VICE
+An original open-world game. Not affiliated with, endorsed by, or using content from any other game or publisher.
+
+Engine
+Godot Engine (MIT licence), Jolt Physics (MIT licence)
+
+Characters
+Built with MPFB and MakeHuman system assets (CC0)
+
+Scanned props and surface textures
+Poly Haven (CC0) and ambientCG (CC0)
+
+Vehicles, buildings, animation, sound and music
+Generated for this project by the scripts in Scripts/assetgen
+
+Typefaces
+Inter, Oswald and Pacifico (SIL Open Font License 1.1)

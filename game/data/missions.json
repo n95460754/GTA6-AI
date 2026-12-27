@@ -1,0 +1,66 @@
+{
+"first_light": {
+  "title": "First Light", "giver": "nadia", "pos": [-22.4, 0.15, 25.0], "yaw": -90, "reward": 250,
+  "desc": "Nadia's café needs a postcard-perfect sunset photo and a small favour from Rex.",
+  "optional": [{"type": "no_damage", "min": 85, "text": "Keep the car in good shape", "reward": 50}],
+  "objectives": [
+    {"type": "talk", "npc": "nadia", "text": "Talk to Nadia at Sol & Salt", "lines": [
+      ["Nadia", "Kai! You made it. First week back in Vice Coast and you already smell like salt water."],
+      ["Kai", "Some things you don't wash off. You said you needed help?"],
+      ["Nadia", "The tourism board runs a postcard contest. If Sol & Salt is on the winning card, I keep the lease."],
+      ["Kai", "And you want me to take the picture."],
+      ["Nadia", "Rex borrowed my good camera lens. It's at his garage on Flamingo Avenue. Get it, then be at the end of the pier for sunset."]]},
+    {"type": "enter", "text": "Get in your car", "hint": "Your Solano is parked by the kerb"},
+    {"type": "goto", "pos": [-110, 0, -130], "r": 11, "vehicle": true, "text": "Drive to Rex's Garage"},
+    {"type": "talk", "npc": "rex", "pos": [-128.4, 0.17, -131.5], "yaw": -90, "text": "Ask Rex for the lens", "lines": [
+      ["Rex", "Hands off the paint. Oh. Kai Morrow. Last time I saw you, you drove a bicycle into my tool wall."],
+      ["Kai", "I was nine. Nadia says you have her lens."],
+      ["Rex", "Cleaned it, too. Took the sand out of the focus ring. You're welcome."],
+      ["Rex", "Pier's straight west, then north along Ocean Parade. Mind the lights, the city put in new ones."],
+      ["Kai", "Thanks, Rex. I'll bring the bicycle back some day."]]},
+    {"type": "goto", "pos": [120, 0.35, 150], "r": 7, "text": "Reach the end of the pier"},
+    {"type": "photo", "pos": [120, 0.35, 150], "r": 14, "from": 18.55, "to": 19.75, "text": "Photograph the sunset", "wait": "Rest on the pier by the coffee cart until sunset", "wait_pos": [98, 0.35, 150.9]},
+    {"type": "talk", "npc": "nadia", "text": "Show Nadia the photo", "lines": [
+      ["Nadia", "Oh. Oh, that is the one. You can almost hear the gulls."],
+      ["Kai", "The city did most of the work."],
+      ["Nadia", "Here, that's your cut. And Kai? The forecast looks ugly. Stay close to your phone."]]}
+  ]},
+"storm_warning": {
+  "title": "Storm Warning", "giver": "nadia", "pos": [-22.4, 0.15, 25.0], "yaw": -90, "reward": 320, "needs": "first_light", "weather": "Tropical storm", "weather_after": "Light rain",
+  "desc": "A tropical storm is coming in fast and there are still people on the sand.",
+  "optional": [{"type": "time", "limit": 210, "text": "Clear the beach in 3:30", "reward": 80}],
+  "objectives": [
+    {"type": "talk", "npc": "nadia", "text": "Talk to Nadia", "lines": [
+      ["Nadia", "The storm turned an hour ago. It's coming straight at us."],
+      ["Kai", "The beach is still full of people."],
+      ["Nadia", "The lifeguards are two short. Run down there and get everyone off the sand. Be nice about it!"]]},
+    {"type": "warn", "text": "Warn the beachgoers", "people": [[30, -8, "ped02"], [36, 30, "ped05"], [27, 66, "ped07"], [38, 98, "ped03"]], "replies": ["That cloud does look angry. Going!", "My umbrella! Fine, leave it. Thank you!", "I was asleep! Which way is out?", "Come on, kids are inside already. Thanks!"]},
+    {"type": "goto", "pos": [40.2, 0.2, 40], "r": 5, "text": "Check in at the lifeguard tower"},
+    {"type": "talk", "npc": "nadia", "text": "Return to Nadia", "lines": [
+      ["Nadia", "You're soaked through. Everyone out?"],
+      ["Kai", "Everyone. One of them tried to finish a sandcastle first."],
+      ["Nadia", "Classic Vice Coast. Sit, eat something. This one's on the house, and the lifeguards sent this along."]]}
+  ]},
+"checkpoint_coast": {
+  "title": "Checkpoint Coast", "giver": "rex", "pos": [-128.4, 0.17, -131.5], "yaw": -90, "reward": 180, "needs": "first_light", "repeat": true,
+  "desc": "Rex times a closed-loop run through three districts. Beat 95 seconds for silver, 75 for gold.",
+  "optional": [],
+  "objectives": [
+    {"type": "talk", "npc": "rex", "text": "Talk to Rex", "lines": [
+      ["Rex", "I tune engines. You drive. I need to know whether I'm any good."],
+      ["Kai", "So this is for science."],
+      ["Rex", "Fifteen checkpoints, back here. The clock starts at the first one. Bring the car home in one piece."]]},
+    {"type": "enter", "text": "Get in a car"},
+    {"type": "race", "limit": 140, "silver": 95, "gold": 75, "text": "Hit every checkpoint", "points": [[-110, -100], [-110, 0], [-60, 0], [-10, 0], [-10, 100], [-10, 200], [-60, 200], [-110, 200], [-210, 200], [-210, 100], [-210, 0], [-210, -100], [-160, -100], [-110, -100], [-110, -130]]}
+  ]},
+"salt_run": {
+  "title": "Salt Run", "giver": "nadia", "pos": [-22.4, 0.15, 25.0], "yaw": -90, "reward": 70, "needs": "storm_warning", "repeat": true,
+  "desc": "Deliver a hot order from Sol & Salt before it gets cold.",
+  "optional": [{"type": "no_damage", "min": 90, "text": "No bumps: the soup is open", "reward": 30}],
+  "objectives": [
+    {"type": "talk", "npc": "nadia", "text": "Pick up the order", "lines": [
+      ["Nadia", "One hot order, one impatient customer. The address is on your phone."],
+      ["Kai", "Consider it eaten."]]},
+    {"type": "deliver", "text": "Deliver the order", "r": 5}
+  ]}
+}

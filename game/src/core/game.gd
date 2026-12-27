@@ -23,6 +23,7 @@ var world: Node3D
 var player: CharacterBody3D
 var hud: CanvasLayer
 var testing := false
+var main: Node
 
 var clock := 17.2            ## hours
 var day := 0
@@ -126,11 +127,9 @@ func start(data := {}) -> void:
 	if data.is_empty(): reset()
 	else: from_dict(data)
 	get_tree().paused = false
-	get_tree().change_scene_to_file("res://scenes/loading.tscn")
+	await main.enter_game(data)
 
 func to_menu() -> void:
 	if is_instance_valid(player) and not testing: Saves.save_game("autosave")
 	get_tree().paused = false
-	Audio.silence()
-	player = null
-	get_tree().change_scene_to_file("res://scenes/menu.tscn")
+	main.enter_menu()

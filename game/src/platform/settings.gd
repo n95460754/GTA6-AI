@@ -26,7 +26,7 @@ const DEFAULTS := {
 	"vol_master": 0.9, "vol_music": 0.5, "vol_sfx": 0.9, "vol_ambient": 0.8,
 	"sens": 1.0, "invert_y": 0, "touch_size": 1.0, "touch_force": 0, "auto_drive_cam": 1,
 	"subtitles": 1, "text_scale": 1.0, "camera_shake": 1, "motion_blur_safe": 1, "contrast_hud": 0, "hold_run": 1,
-	"language": "",
+	"language": "", "touch_layout": {}, "high_vis": 0,
 }
 var v: Dictionary = DEFAULTS.duplicate()
 var gpu := ""

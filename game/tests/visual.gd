@@ -1,0 +1,87 @@
+extends Node
+## Renders named situations to PNG files for visual review.
+## godot --path game res://tests/visual.tscn -- out=<dir> shots=menu,street preset=3
+const DEF := {
+	"menu": {}, "menu2": {"shot": 3, "clock": 19.0},
+	"cafe": {"pos": [3, 0.2, 24], "yaw": 1.571, "clock": 17.2},
+	"sunset": {"pos": [40, 0.4, 130], "yaw": -1.7, "clock": 18.95},
+	"beach": {"pos": [22, 0.3, 20], "yaw": -2.4, "clock": 13.0},
+	"street": {"pos": [-101, 0.2, 40], "yaw": 2.9, "clock": 11.0},
+	"downtown": {"pos": [-201, 0.2, -60], "yaw": 2.6, "clock": 16.0},
+	"homes": {"pos": [-319, 0.2, 60], "yaw": 2.4, "clock": 10.0},
+	"night": {"pos": [-101, 0.2, 40], "yaw": 2.9, "clock": 21.5},
+	"rain": {"pos": [-1, 0.2, 60], "yaw": 2.9, "clock": 20.6, "wx": "Heavy rain"},
+	"storm": {"pos": [30, 0.3, 60], "yaw": -1.4, "clock": 16.0, "wx": "Tropical storm"},
+	"drive": {"pos": [-101, 0.2, 40], "yaw": 3.14, "clock": 18.7, "car": "vireo"},
+	"cockpit": {"pos": [-101, 0.2, 40], "yaw": 3.14, "clock": 17.0, "car": "mesa", "cam": 2},
+	"garage": {"pos": [-112, 0.2, -122], "yaw": 1.2, "clock": 15.0},
+	"talk": {"pos": [-20, 0.2, 25], "yaw": 1.57, "clock": 17.5, "talk": true},
+	"pier": {"pos": [70, 0.4, 150], "yaw": -1.57, "clock": 19.2},
+	"phone": {"pos": [3, 0.2, 24], "yaw": 1.571, "clock": 17.2, "ui": "phone"},
+	"map": {"pos": [3, 0.2, 24], "yaw": 1.571, "clock": 17.2, "ui": "map"},
+	"pause": {"pos": [3, 0.2, 24], "yaw": 1.571, "clock": 17.2, "ui": "pause"},
+	"shop": {"pos": [-121.5, 0.2, 60], "yaw": -1.2, "clock": 14.0, "ui": "clothes"},
+	"settings": {"menu_ui": true},
+	"touch": {"pos": [3, 0.2, 24], "yaw": 1.571, "clock": 17.2, "touch": true},
+}
+func _ready() -> void:
+	var a := {"out": "user://shots", "shots": "menu", "preset": "3", "scale": "", "lang": "en", "frames": "26"}
+	for x in OS.get_cmdline_user_args():
+		if "=" in x: a[x.get_slice("=", 0)] = x.get_slice("=", 1)
+	DirAccess.make_dir_recursive_absolute(a.out)
+	Game.testing = true
+	seed(7)
+	Settings.set_preset(int(a.preset))
+	if a.scale != "": Settings.v.scale = float(a.scale)
+	Settings.v.language = a.lang
+	Settings._load_language()
+	Settings.v.touch_force = 0
+	var main: Node = load("res://scenes/boot.tscn").instantiate()
+	add_child(main)
+	var t := Time.get_ticks_msec()
+	while not main.ready_for_input:
+		await get_tree().process_frame
+		if Time.get_ticks_msec() - t > 1500: print("LOAD %d ms, texture memory %d MB, buffers %d MB" % [Time.get_ticks_msec() - t, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) / 1048576, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_BUFFER_MEM_USED) / 1048576])
+		t = Time.get_ticks_msec()
+	for n in String(a.shots).split(","):
+		await _shot(main, n, DEF[n], a)
+	get_tree().quit()
+
+func _shot(main: Node, n: String, d: Dictionary, a: Dictionary) -> void:
+	if d.has("menu_ui"): main.menu._settings("Graphics")
+	if d.has("shot"): main._shot = d.shot
+	if d.has("pos"):
+		Settings.v.touch_force = 1 if d.has("touch") else 0
+		if not is_instance_valid(main.player): await main.enter_game({})
+		else: main.hud.close()
+		Game.clock_rate = 0.0
+		Game.lock_weather = true
+		Game.clock = d.clock
+		Game.set_weather(d.get("wx", "Clear"), true)
+		var P: Player = main.player
+		P.teleport(Vector3(d.pos[0], d.pos[1], d.pos[2]), d.yaw)
+		Game.world.stream_all_near(P.global_position)
+		Game.world.peds.clear()
+		Game.world.peds.prewarm(P.global_position)
+		Game.world.traffic.prewarm()
+		if d.has("car"):
+			var v: Vehicle = Game.world.traffic.deliver_owned(d.car, P.global_position)
+			await get_tree().physics_frame
+			P.enter_vehicle(v, true)
+			P.cam_mode = d.get("cam", 0)
+			v.linear_velocity = -v.global_basis.z * 9.0
+		if d.has("talk"): Game.world.missions.start("first_light")
+		match d.get("ui", ""):
+			"phone": main.hud.open_phone()
+			"map": main.hud.open_map()
+			"pause": main.hud.open_pause("settings")
+			"clothes": main.hud.open_shop("clothes")
+		main.hud.touch.visible = d.has("touch")
+	var t0 := Time.get_ticks_msec()
+	var N := int(a.frames)
+	for q in N: await RenderingServer.frame_post_draw
+	var ms := (Time.get_ticks_msec() - t0) / float(N)
+	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [a.out, n])
+	print("SHOT %s %.0f ms/frame draws=%d prims=%d" % [n, ms, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
+	if d.has("menu_ui"): main.menu.home()
+	if d.has("car"): main.player.exit_vehicle(true)

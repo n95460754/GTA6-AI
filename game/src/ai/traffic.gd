@@ -239,7 +239,9 @@ func _advance(car: TrafficCar, dt: float) -> void:
 		_pick_next(car)
 	_place(car)
 	car.wheel_spin += car.v * dt / 0.34
-	for w in car.vis.wheels: w.node.rotation = Vector3(-car.wheel_spin if w.node.name.ends_with("L") or w.node.name.ends_with("R") else 0.0, 0, 0)
+	for w in car.vis.wheels:
+		if not w.has("base"): w.base = w.node.basis
+		w.node.basis = Basis(Vector3.RIGHT, fposmod(car.wheel_spin, TAU)) * w.base
 
 func _will_hit(car: TrafficCar, pv: Vehicle) -> bool:
 	var rel := pv.linear_velocity + car.global_basis.z * car.v
@@ -272,7 +274,7 @@ func _population() -> void:
 			remove(c)
 			continue
 		c.details.visible = d < 70.0
-		var night := Game.night_amount() > 0.25 or Game.wx[2] > 0.004
+		var night = Game.night_amount() > 0.25 or Game.wx[2] > 0.004
 		if c.vis.has("headlight"): c.vis.headlight.emission_energy_multiplier = 4.5 if night else 0.25
 		if c.vis.has("taillight"): c.vis.taillight.emission_energy_multiplier = 5.0 if c.braking else (1.3 if night else 0.0)
 		if night and d < 55.0 and c.beam == null and not Settings.is_mobile:

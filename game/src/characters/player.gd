@@ -137,7 +137,8 @@ func _physics_process(dt: float) -> void:
 		set_photo(false)
 		Audio.at("splash", global_position)
 	var running := (Input.is_action_pressed("run") or touch_run) and not photo_mode
-	var speed := (RUN if running else WALK) * (1.0 if iv.length() > 0.7 else maxf(0.45, iv.length()))
+	if running and iv.length() > 0.3: Game.energy = maxf(15.0, Game.energy - dt * 0.55)
+	var speed := (RUN * lerpf(0.72, 1.0, smoothstep(15.0, 45.0, Game.energy)) if running else WALK) * (1.0 if iv.length() > 0.7 else maxf(0.45, iv.length()))
 	if swimming:
 		speed *= 0.62
 		var target := dir * speed
@@ -217,7 +218,7 @@ func nearest_vehicle() -> Vehicle:
 	var best: Vehicle = null
 	var bd := 4.4
 	for v in get_tree().get_nodes_in_group("vehicle"):
-		var d := global_position.distance_to(v.global_position) - v.spec.L * 0.28
+		var d = global_position.distance_to(v.global_position) - v.spec.L * 0.28
 		if d < bd and v.driver == null and not v.locked:
 			bd = d
 			best = v
