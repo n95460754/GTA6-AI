@@ -41,3 +41,4 @@
 - The Skimmer reached 67 km/h instead of the planned 85 because three kinds of drag were added up twice. The drag is now worked out from the top speed.
 - A look at the exit log showed that every boat leaked an audio player inherited from the car. Fixed, with a permanent check.
 - Rough race times came from a scripted helm: 54 s. Gold is set at 65 s, silver at 82 s. A person should still try them.
+- One test run out of many crashed while the city was being generated. About 1,200 repeated starts did not show it again, but the crash log named the exact line, and it matches a confirmed Godot bug: a script line that runs for the first time on two threads at once can jump to a half-written address. Generating on a single worker thread removes the cause. Earlier versions of the game have the same risk.

@@ -42,7 +42,8 @@ func build() -> void:
 	_roads()
 	_water()
 	_rain()
-	# architecture is generated on worker threads
+	# Architecture is generated on one worker thread. Not on several: Godot 4.8 can crash when a script line
+	# runs for the very first time on two threads at once (godotengine/godot issue 124010).
 	var jobs: Array[Callable] = []
 	for i in 4:
 		for j in City.NJ - 1: jobs.append(City.block.bind(i, j))
@@ -56,11 +57,15 @@ func build() -> void:
 	jobs.append(City.backdrop)
 	var out: Array = []
 	out.resize(jobs.size())
-	var id := WorkerThreadPool.add_group_task(func(q: int) -> void: out[q] = jobs[q].call(), jobs.size(), -1, true, "city")
-	while not WorkerThreadPool.is_group_task_completed(id):
-		progress.emit(0.15 + 0.35 * WorkerThreadPool.get_group_processed_element_count(id) / jobs.size(), "Building Vice Coast")
+	var made := [0]
+	var id := WorkerThreadPool.add_task(func() -> void:
+		for q in jobs.size():
+			out[q] = jobs[q].call()
+			made[0] = q + 1, true, "city")
+	while not WorkerThreadPool.is_task_completed(id):
+		progress.emit(0.15 + 0.35 * made[0] / jobs.size(), "Building Vice Coast")
 		await get_tree().process_frame
-	WorkerThreadPool.wait_for_group_task_completion(id)
+	WorkerThreadPool.wait_for_task_completion(id)
 	for q in out.size():
 		var n := _commit(out[q], q < jobs.size() - 1)
 		if q == jobs.size() - 2: ship = n

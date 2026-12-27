@@ -20,3 +20,6 @@ Fixed bugs were reproduced before the fix. The check named in the last column is
 | 14 | B | A save check failed now and then | `Scripts/test.sh` | sets running in parallel shared one save folder | own folder for each set, which also protects real saves | fixed, five full runs in a row |
 | 15 | C | Buildings below 100% resolution scale show rounded window corners | renderer | upscaler | none yet | open |
 | 16 | C | First seconds can stutter | renderer | shader compilation | part of it is done behind the loading screen | open, needs a real GPU |
+| 17 | A | Very rare crash at start-up (seen once in about 1,300 starts) | `world.gd` `build` | Godot 4.8 race when a script line first runs on several threads, engine issue 124010 | the city is generated on one worker thread | fixed by removing the cause; too rare to prove by repetition |
+| 18 | B | A boat boarded far from the camera did not move | `boat.gd` | resting state not lifted for a driver | lifted when somebody takes the wheel | fixed before release, "the Barnacle sails under the bridge" |
+| 19 | C | Every boat leaked an audio player | `boat.gd` | inherited node never added | reused for the sound of water | fixed before release, "boats leave nothing behind" |

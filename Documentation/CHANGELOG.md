@@ -6,6 +6,7 @@
 - Two missions: Across the Bay and the repeatable boat race Bay Slalom; one new character, Iris (she shares a body model with a passer-by)
 - GPS, map, traffic, pedestrians, saves, phone and three more postcards (19 in total) cover the bridge and the island. Leisure boats cruise the bay
 - The sea is now drawn finely around the camera and ends at x = 890 m instead of 300 m
+- Fixed: a very rare crash at start-up, caused by a race inside Godot 4.8 (engine issue 124010). The city is now generated on one background thread, about 0.4 s slower
 - Automated checks: 157 to 200
 
 ## 0.3.0 - Audit
