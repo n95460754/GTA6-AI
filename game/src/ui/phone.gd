@@ -84,13 +84,14 @@ func open(app: String) -> void:
 				_text(l, tr(m[0]), 14, UI.SUN, "Inter_700")
 				_text(l, m[1])
 		"Contacts":
-			for c in [["Nadia", "Sol & Salt", City.CAFE], ["Rex", "Rex's Garage", City.GARAGE]]:
+			for c in [["Nadia", "Sol & Salt", City.CAFE], ["Rex", "Rex's Garage", City.GARAGE], ["Marisol", "Harbour office", Port.BOSS], ["Tomas", "Lighthouse", Missions.NPCS.tomas]]:
+				if c[0] in ["Marisol", "Tomas"] and not Game.done.has("storm_warning" if c[0] == "Marisol" else "lost_cargo"): continue
 				_text(l, tr(c[0]), 18, UI.SAND, "Inter_700")
 				_text(l, tr(c[1]), 13, UI.MUTE)
 				l.add_child(UI.button(tr("Call"), func() -> void: _call(c[0])))
 				l.add_child(UI.button(tr("Directions"), func() -> void: _go(c[2])))
 		"Places":
-			for c in [["Sol & Salt", City.CAFE], ["Rex's Garage", City.GARAGE], ["Threadline", City.BOUTIQUE], ["Halcyon Pier", Vector3(12, 0, City.PIER_Z)], ["Central Plaza", Vector3(-251, 0, 50)], ["Cypress Grove", Vector3(-360, 0, 150)]]:
+			for c in [["Sol & Salt", City.CAFE], ["Rex's Garage", City.GARAGE], ["Threadline", City.BOUTIQUE], ["Halcyon Pier", Vector3(12, 0, City.PIER_Z)], ["Central Plaza", Vector3(-251, 0, 50)], ["Cypress Grove", Vector3(-360, 0, 150)], ["Harbour office", Port.BOSS], ["Fish Market", Vector3(-219, 0, 430)], ["Lighthouse", Missions.NPCS.tomas]]:
 				l.add_child(UI.button(tr(c[0]), func() -> void: _go(c[1])))
 			if ms.waypoint != Vector3.INF:
 				l.add_child(UI.button(tr("Clear waypoint"), func() -> void:
@@ -135,9 +136,9 @@ func open(app: String) -> void:
 
 func _call(who: String) -> void:
 	var a := Game.world.missions.active as String
-	var t := {"Nadia": "Coffee's hot, chairs are out. Come by whenever you like.", "Rex": "If it rattles, bring it in. If it doesn't, drive it harder."}
-	if a == "first_light": t = {"Nadia": "Golden hour starts around half past six. Don't be late!", "Rex": "Lens is on the bench. I'm not going anywhere."}
-	elif a == "storm_warning": t = {"Nadia": "Get them off the sand first, talk later!", "Rex": "Staying indoors. You should too."}
+	var t := {"Nadia": "Coffee's hot, chairs are out. Come by whenever you like.", "Rex": "If it rattles, bring it in. If it doesn't, drive it harder.", "Marisol": "Harbour office. If it floats, it's my problem.", "Tomas": "Speak up! The gulls are louder than you."}
+	if a == "first_light": t.merge({"Nadia": "Golden hour starts around half past six. Don't be late!", "Rex": "Lens is on the bench. I'm not going anywhere."}, true)
+	elif a == "storm_warning": t.merge({"Nadia": "Get them off the sand first, talk later!", "Rex": "Staying indoors. You should too."}, true)
 	Audio.ui("notify", -8)
 	Game.toast.emit("%s: %s" % [tr(who), tr(t[who])])
 

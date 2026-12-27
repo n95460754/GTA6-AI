@@ -19,9 +19,10 @@ const SHOTS := [
 	[Vector3(-3.5, 2.1, -92), Vector3(-3.5, 3.2, -48), Vector3(-9, 2.6, 0), Vector3(-9, 4.0, 60), 13.0],
 	[Vector3(24, 2.0, 20), Vector3(30, 2.6, 44), Vector3(70, 2.4, 60), Vector3(80, 3.0, 70), 12.0],
 	[Vector3(-60, 46, -150), Vector3(-110, 54, -110), Vector3(-210, 24, 20), Vector3(-240, 26, 60), 15.0],
+	[Vector3(12, 3.0, 424), Vector3(15, 5.5, 446), Vector3(30, 12, 520), Vector3(34, 14, 590), 13.0],
 	[Vector3(-104, 1.7, 96), Vector3(-104, 2.4, 74), Vector3(-124, 4.0, 60), Vector3(-126, 4.5, 40), 12.0],
 ]
-const TIPS := ["Kai can rest at the pier to skip to golden hour.", "Rain makes the road slippery. Brake early.", "Twelve postcards are hidden around Vice Coast.", "Tap a place on the map to set a route.", "The Valet app brings any car you own to the kerb.", "Shops keep opening hours. Check the Calendar app."]
+const TIPS := ["Kai can rest at the pier to skip to golden hour.", "Rain makes the road slippery. Brake early.", "Sixteen postcards are hidden around Vice Coast.", "Tap a place on the map to set a route.", "The Valet app brings any car you own to the kerb.", "Shops keep opening hours. Check the Calendar app."]
 
 func _ready() -> void:
 	Game.main = self

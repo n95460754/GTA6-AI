@@ -1,4 +1,14 @@
 # Changelog
+## 0.2.0 - Port Halcyon
+- New district north of the city: container yards, warehouses, fish market, tank farm and silos, a 200 m quay with cranes, lighthouse and the cargo ship Blue Heron. Traffic, pedestrians, GPS, map, signals and saves all cover it
+- Chapter two, five missions: Lost Cargo, Cold Chain (repeatable), Harbour Lights, Port Portrait, Quay Sprint (repeatable)
+- New objective types: crate search with a scanner, fragile cargo in a lent van, timed beacons, races on foot, photos of a chosen subject
+- The harbour changes with the story: dark at first, lit and with the ship moored after Harbour Lights
+- Two new characters, Marisol and Tomas; four more postcards (16 in total); ladders out of the harbour water; a bench to rest until nightfall
+- Phone contacts and places for the port, record for the quay sprint, port shot in the main menu
+- Fixed: parked cars faced against the traffic; thick fog now hides the horizon
+- Automated checks: 70 to 108
+
 ## 0.1.0 - first playable slice
 - Streaming city of four districts with beach, pier and ocean; day/night, seven weather types, wet roads
 - Kai: walk, run, jump, swim, three outfits; first, near and far vehicle cameras

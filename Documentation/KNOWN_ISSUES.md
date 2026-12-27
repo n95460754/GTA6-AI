@@ -12,7 +12,9 @@ Missing or simple
 - Animation is procedural, not motion captured. Faces do not move when characters speak, and there is no voice acting.
 - Only the garage and the cafe can be entered as spaces. Other rooms behind windows are a shader effect.
 - Boats are scenery. There is no bus service, cycling or public transport.
-- Four missions make a short opening chapter, not a full story.
+- Nine missions make two short chapters, not a full story.
+- Warehouses and the harbour office cannot be entered; the ship cannot be boarded.
+- The mission goals were tested by a script. Nobody has yet played the new chapter by hand from start to finish, so time limits may need tuning.
 - Buildings come from a limited set of generators, so streets look alike after a while.
 - Pedestrians and traffic exist only near the player.
 

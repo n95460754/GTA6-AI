@@ -12,6 +12,7 @@ World axes: +X west (ocean, sunset), +Z north, 1 unit = 1 m. Characters and vehi
 | Saves | `src/save/save_system.gd` (autoload `Saves`) | slots, autosave, version, checksum, backup recovery |
 | World | `src/world/world.gd` | chunk streaming, sky, weather, signals, interactions |
 | City | `src/world/city.gd`, `mesh_kit.gd`, `materials.gd` | generates blocks, buildings and street furniture from seeds |
+| Port | `src/world/port.gd` | Port Halcyon: yards, warehouses, market, quay, cranes, lighthouse, ship |
 | Player | `src/characters/player.gd`, `human.gd` | movement, swimming, camera, vehicle entry, animation |
 | Vehicles | `src/vehicles/vehicle.gd` | ray-cast suspension car physics, damage, paint, sound |
 | AI | `src/ai/traffic.gd`, `src/ai/peds.gd` | lane traffic with signals; pedestrians with routes and crossings |
@@ -21,5 +22,5 @@ World axes: +X west (ocean, sunset), +Z north, 1 unit = 1 m. Characters and vehi
 
 ## Adding a mission
 Add an entry to `game/data/missions.json` with `title`, `desc`, `objectives`, `optional` and `reward`.
-Objective types already used by the four missions can be combined without touching code; a new type needs a branch in `missions.gd`.
+Objective types (`talk`, `enter`, `goto`, `photo`, `warn`, `race`, `deliver`, `search`, `haul`, `beacons`) can be combined without touching code; a new type needs a branch in `missions.gd`. `needs` lists the missions that must be done first, `messages` are sent on the first completion.
 Add the new strings to `game/assets/i18n/bg.json`; `python3 Scripts/i18n_check.py` lists the missing ones.

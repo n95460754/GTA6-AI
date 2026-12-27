@@ -15,6 +15,8 @@ C = {
  "kai_c": (1, .50, .62, .42, .58, (.1,.6,.3), "young_caucasian_male2", "short02", "male_elegantsuit01", "shoes04", None, None),
  "nadia": (0, .50, .55, .42, .50, (0,.1,.9), "young_african_female", "afro01", "female_casualsuit01", "shoes06", None, 172),
  "rex":   (1, .82, .50, .62, .52, (0,1,0), "old_caucasian_male", "short04", "male_worksuit01", "shoes01", "fedora01", None),
+ "marisol": (0, .62, .62, .52, .53, (.35,.5,.15), "middleage_caucasian_female", "ponytail01", "male_worksuit01", "shoes01", None, None),
+ "tomas": (1, .93, .42, .60, .48, (.1,.8,.1), "old_caucasian_male", "short04", "male_casualsuit05", "shoes01", "fedora_cocked", None),
  "ped01": (0, .50, .50, .40, .50, (0,1,0), "young_caucasian_female", "long01", "female_casualsuit01", "shoes05", None, 20),
  "ped02": (1, .50, .60, .50, .55, (0,0,1), "young_african_male", "short01", "male_casualsuit04", "shoes05", None, 15),
  "ped03": (1, .55, .50, .55, .45, (1,0,0), "young_asian_male", "short04", "male_casualsuit02", "shoes06", None, 75),

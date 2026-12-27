@@ -8,10 +8,11 @@ An original open-world game set in the fictional city of Vice Coast. Built with 
 |---|---|
 | ![Pier at sunset](Documentation/screenshots/pier.jpg) | ![Ocean Parade](Documentation/screenshots/cafe.jpg) |
 | ![Driving](Documentation/screenshots/drive_ultrawide.jpg) | ![Phone](Documentation/screenshots/phone.jpg) |
+| ![Port Halcyon](Documentation/screenshots/port.jpg) | ![Blue Heron](Documentation/screenshots/ship.jpg) |
 
 These are unedited frames from the game.
 
-**Status: first playable slice (0.1.0).** It has a small city, four missions, five vehicle types and living streets. It is not a finished AAA game; see [known issues](Documentation/KNOWN_ISSUES.md).
+**Status: playable slice (0.2.0).** It has a small city of five districts, nine missions, five vehicle types and living streets. It is not a finished AAA game; see [known issues](Documentation/KNOWN_ISSUES.md).
 
 ## Play
 Install Godot 4.8, then:

@@ -1,8 +1,5 @@
 {
-"first_light": {
-  "title": "First Light", "giver": "nadia", "pos": [-22.4, 0.15, 25.0], "yaw": -90, "reward": 250,
-  "desc": "Nadia's café needs a postcard-perfect sunset photo and a small favour from Rex.",
-  "optional": [{"type": "no_damage", "min": 85, "text": "Keep the car in good shape", "reward": 50}],
+"first_light": {"title": "First Light", "giver": "nadia", "pos": [-22.4, 0.15, 25.0], "yaw": -90, "reward": 250, "desc": "Nadia's café needs a postcard-perfect sunset photo and a small favour from Rex.", "optional": [{"type": "no_damage", "min": 85, "text": "Keep the car in good shape", "reward": 50}], "messages": [["Rex", "Heard about the photo. Come by the garage when you want to drive something properly."], ["Nadia", "The sky is turning green. Can you come to the café?"]],
   "objectives": [
     {"type": "talk", "npc": "nadia", "text": "Talk to Nadia at Sol & Salt", "lines": [
       ["Nadia", "Kai! You made it. First week back in Vice Coast and you already smell like salt water."],
@@ -25,10 +22,7 @@
       ["Kai", "The city did most of the work."],
       ["Nadia", "Here, that's your cut. And Kai? The forecast looks ugly. Stay close to your phone."]]}
   ]},
-"storm_warning": {
-  "title": "Storm Warning", "giver": "nadia", "pos": [-22.4, 0.15, 25.0], "yaw": -90, "reward": 320, "needs": "first_light", "weather": "Tropical storm", "weather_after": "Light rain",
-  "desc": "A tropical storm is coming in fast and there are still people on the sand.",
-  "optional": [{"type": "time", "limit": 210, "text": "Clear the beach in 3:30", "reward": 80}],
+"storm_warning": {"title": "Storm Warning", "giver": "nadia", "pos": [-22.4, 0.15, 25.0], "yaw": -90, "reward": 320, "needs": ["first_light"], "weather": "Tropical storm", "weather_after": "Light rain", "desc": "A tropical storm is coming in fast and there are still people on the sand.", "optional": [{"type": "time", "limit": 210, "text": "Clear the beach in 3:30", "reward": 80}], "messages": [["Nadia", "Lifeguards say hi. I have deliveries if you want steady cash."], ["Marisol", "Harbour master here. The storm wrecked my yard and Nadia says you run fast. Port Halcyon, north end of Ocean Parade."]],
   "objectives": [
     {"type": "talk", "npc": "nadia", "text": "Talk to Nadia", "lines": [
       ["Nadia", "The storm turned an hour ago. It's coming straight at us."],
@@ -41,10 +35,7 @@
       ["Kai", "Everyone. One of them tried to finish a sandcastle first."],
       ["Nadia", "Classic Vice Coast. Sit, eat something. This one's on the house, and the lifeguards sent this along."]]}
   ]},
-"checkpoint_coast": {
-  "title": "Checkpoint Coast", "giver": "rex", "pos": [-128.4, 0.17, -131.5], "yaw": -90, "reward": 180, "needs": "first_light", "repeat": true,
-  "desc": "Rex times a closed-loop run through three districts. Beat 95 seconds for silver, 75 for gold.",
-  "optional": [],
+"checkpoint_coast": {"title": "Checkpoint Coast", "giver": "rex", "pos": [-128.4, 0.17, -131.5], "yaw": -90, "reward": 180, "needs": ["first_light"], "repeat": true, "desc": "Rex times a closed-loop run through three districts. Beat 95 seconds for silver, 75 for gold.", "optional": [],
   "objectives": [
     {"type": "talk", "npc": "rex", "text": "Talk to Rex", "lines": [
       ["Rex", "I tune engines. You drive. I need to know whether I'm any good."],
@@ -53,14 +44,74 @@
     {"type": "enter", "text": "Get in a car"},
     {"type": "race", "limit": 140, "silver": 95, "gold": 75, "text": "Hit every checkpoint", "points": [[-110, -100], [-110, 0], [-60, 0], [-10, 0], [-10, 100], [-10, 200], [-60, 200], [-110, 200], [-210, 200], [-210, 100], [-210, 0], [-210, -100], [-160, -100], [-110, -100], [-110, -130]]}
   ]},
-"salt_run": {
-  "title": "Salt Run", "giver": "nadia", "pos": [-22.4, 0.15, 25.0], "yaw": -90, "reward": 70, "needs": "storm_warning", "repeat": true,
-  "desc": "Deliver a hot order from Sol & Salt before it gets cold.",
-  "optional": [{"type": "no_damage", "min": 90, "text": "No bumps: the soup is open", "reward": 30}],
+"salt_run": {"title": "Salt Run", "giver": "nadia", "pos": [-22.4, 0.15, 25.0], "yaw": -90, "reward": 70, "needs": ["storm_warning"], "repeat": true, "desc": "Deliver a hot order from Sol & Salt before it gets cold.", "optional": [{"type": "no_damage", "min": 90, "text": "No bumps: the soup is open", "reward": 30}],
   "objectives": [
     {"type": "talk", "npc": "nadia", "text": "Pick up the order", "lines": [
       ["Nadia", "One hot order, one impatient customer. The address is on your phone."],
       ["Kai", "Consider it eaten."]]},
     {"type": "deliver", "text": "Deliver the order", "r": 5}
+  ]},
+"lost_cargo": {"title": "Lost Cargo", "giver": "marisol", "pos": [-21.6, 0.15, 433.0], "yaw": -90, "reward": 300, "needs": ["storm_warning"], "desc": "The storm scattered the container yard. Somewhere in there is the lens for the old lighthouse.", "optional": [{"type": "time", "limit": 240, "text": "Finish in 4:00", "reward": 80}], "messages": [["Marisol", "The fish market is out of ice and out of patience. I have a van and a job for you."]],
+  "objectives": [
+    {"type": "talk", "npc": "marisol", "pos": [-21.6, 0.15, 433.0], "text": "Talk to Marisol at the harbour office", "lines": [
+      ["Marisol", "You're Kai? I expected someone taller. Marisol Vega, harbour master. This is my mess."],
+      ["Kai", "Nadia said the storm hit you hard."],
+      ["Marisol", "It threw five crates across the yard. One of them holds the new lens for the lighthouse. Without it, no ship comes in at night."],
+      ["Kai", "Five crates, one lens. How do I tell them apart?"],
+      ["Marisol", "Take this scanner. It beeps faster when you're close. And don't climb on my containers."]]},
+    {"type": "search", "text": "Find the crate with the lens", "area": [-66, 0.15, 480], "area_r": 95, "found": "The lens! Not a single scratch", "crates": [[-50.8, 0.15, 436], [-61.8, 0.15, 472], [-72.8, 0.15, 440], [-50.8, 0.15, 540], [-72.8, 0.15, 565]], "junk": ["Four hundred rubber ducks", "Garden gnomes. All of them look surprised", "A disco ball and one roller skate", "Somebody ordered a tuba", "Very wet comic books"]},
+    {"type": "talk", "npc": "tomas", "pos": [31.0, 0.15, 590.0], "text": "Take the lens to Tomas at the lighthouse", "lines": [
+      ["Tomas", "Careful, careful! That glass is older than my knees will ever be. Well. Newer. But you understand me."],
+      ["Kai", "You must be Tomas. Marisol says you keep the light."],
+      ["Tomas", "Forty years. The night the storm came, the lamp went dark, and a dark lighthouse is only a tall house."],
+      ["Kai", "So now it works again?"],
+      ["Tomas", "Now I have a lens. I still need the harbour beacons. Help Marisol first, then come and see me after dark."]]}
+  ]},
+"cold_chain": {"title": "Cold Chain", "giver": "marisol", "pos": [-21.6, 0.15, 433.0], "yaw": -90, "reward": 110, "needs": ["lost_cargo"], "repeat": true, "desc": "Drive the market van to two customers. Smooth driving keeps the cargo whole and the pay high.", "optional": [{"type": "no_damage", "min": 90, "text": "Bring the van back without a dent", "reward": 40}], "messages": [["Tomas", "It is time, young man. Come to the lighthouse. Tonight we wake the harbour."]],
+  "objectives": [
+    {"type": "talk", "npc": "marisol", "pos": [-21.6, 0.15, 433.0], "text": "Talk to Marisol", "lines": [
+      ["Marisol", "Ice, fish and glass jars, all in one van. Whoever packed it has never met a speed bump."],
+      ["Kai", "So: fast, but gentle."],
+      ["Marisol", "Exactly. Every hard brake costs you. Stop completely to unload."]]},
+    {"type": "enter", "van": "porter", "pos": [-15.7, 0.3, 447], "text": "Get in the market van"},
+    {"type": "haul", "count": 2, "pace": 8.5, "text": "Deliver the crates"}
+  ]},
+"harbour_lights": {"title": "Harbour Lights", "giver": "tomas", "pos": [31.0, 0.15, 590.0], "yaw": -90, "reward": 600, "needs": ["lost_cargo", "cold_chain"], "weather": "Fog", "weather_after": "Clear", "night": true, "desc": "The Blue Heron waits outside in the fog. Light all five beacons and bring her home.", "optional": [{"type": "time", "limit": 120, "text": "Everything done in 2:00", "reward": 120}], "messages": [["Nadia", "I saw the light from the café! Kai, the whole parade stopped to look. Bring your camera, I have an idea."], ["Tomas", "My legs are old but my stopwatch is not. Come and race it along the quay."]],
+  "objectives": [
+    {"type": "talk", "npc": "tomas", "pos": [31.0, 0.15, 590.0], "text": "Talk to Tomas at the lighthouse", "lines": [
+      ["Tomas", "Do you hear that horn? That is the Blue Heron. Three nights she has waited out there in the fog."],
+      ["Kai", "Why doesn't she just come in?"],
+      ["Tomas", "Would you walk into a dark room full of furniture? She needs five beacons to find the quay."],
+      ["Kai", "Then let's switch on the lights."],
+      ["Tomas", "Run, boy. The tide gives us ninety seconds and not one more!"]]},
+    {"type": "beacons", "limit": 90, "text": "Light the harbour beacons"},
+    {"type": "arrival", "text": "Welcome the Blue Heron"},
+    {"type": "talk", "npc": "marisol", "pos": [-21.6, 0.15, 433.0], "text": "Tell Marisol the harbour is open", "lines": [
+      ["Marisol", "I heard the horn and spilled my coffee. You actually did it."],
+      ["Kai", "Tomas did it. I was only the legs."],
+      ["Marisol", "Forty people on that ship will sleep in a real bed tonight. The port is open again, Kai. You will always have work here."],
+      ["Kai", "And a taller reputation?"],
+      ["Marisol", "Don't push it."]]}
+  ]},
+"port_portrait": {"title": "Port Portrait", "giver": "nadia", "pos": [-22.4, 0.15, 25.0], "yaw": -90, "reward": 280, "needs": ["harbour_lights"], "desc": "Nadia wants two new postcards from Port Halcyon: the ship and the lighthouse at night.", "optional": [], "messages": [["Nadia", "Both cards sold out before lunch. You are officially good at this."]],
+  "objectives": [
+    {"type": "talk", "npc": "nadia", "pos": [-22.4, 0.15, 25.0], "text": "Talk to Nadia at Sol & Salt", "lines": [
+      ["Nadia", "The sunset card won. We keep the café, Kai. We actually keep it!"],
+      ["Kai", "You could have led with that!"],
+      ["Nadia", "I'm leading with the next job. Everyone asks about the harbour now. I want the Blue Heron on one card and the lighthouse at night on the other."]]},
+    {"type": "photo", "pos": [6, 0.15, 470], "r": 9, "look": [57, 8, 500], "text": "Photograph the Blue Heron from the quay"},
+    {"type": "photo", "pos": [14, 0.15, 566], "r": 9, "look": [34, 18, 599], "from": 20.3, "to": 5.0, "text": "Photograph the lighthouse at night", "wait": "Rest on the bench at the harbour office until nightfall", "wait_pos": [-22.6, 0.15, 439.5]},
+    {"type": "talk", "npc": "nadia", "pos": [-22.4, 0.15, 25.0], "text": "Bring Nadia the photos", "lines": [
+      ["Nadia", "Look at that beam of light! It's like the city is waving."],
+      ["Kai", "Tomas says a lighthouse is only a tall house until somebody turns it on."],
+      ["Nadia", "I'm printing that on the back. He gets a free coffee for life."]]}
+  ]},
+"quay_sprint": {"title": "Quay Sprint", "giver": "tomas", "pos": [31.0, 0.15, 590.0], "yaw": -90, "reward": 90, "needs": ["harbour_lights"], "repeat": true, "desc": "A race on foot along the quay. Beat 85 seconds for silver, 72 for gold.", "optional": [],
+  "objectives": [
+    {"type": "talk", "npc": "tomas", "pos": [31.0, 0.15, 590.0], "text": "Talk to Tomas", "lines": [
+      ["Tomas", "In my day I ran this quay with a rope on each shoulder."],
+      ["Kai", "And how long did it take you?"],
+      ["Tomas", "That is not the point. No wheels, only shoes. Go!"]]},
+    {"type": "race", "foot": true, "record": "best_quay", "limit": 130, "silver": 85, "gold": 72, "text": "Run to every marker", "points": [[32, 574], [12, 550], [32, 526], [12, 502], [32, 476], [12, 452], [30, 426], [8, 470], [8, 530], [30, 580]]}
   ]}
 }

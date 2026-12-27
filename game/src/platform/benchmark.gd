@@ -6,6 +6,7 @@ const PLACES := [
 	["Halcyon Beach", Vector3(40, 0.4, 130), -1.7, 18.9, "Clear"],
 	["Flamingo Avenue, night", Vector3(-107, 0.2, 40), 2.9, 21.5, "Clear"],
 	["Downtown", Vector3(-201, 0.2, -60), 2.6, 16.0, "Clear"],
+	["Port Halcyon", Vector3(8, 0.2, 425), 3.6, 17.0, "Clear"],
 	["Ocean Parade, storm", Vector3(-1, 0.2, 60), 2.9, 16.0, "Tropical storm"],
 ]
 

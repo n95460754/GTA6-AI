@@ -5,7 +5,8 @@ signal progress(p: float, what: String)
 
 const PROP_RANGE := {"palm_a": 620.0, "palm_b": 620.0, "palm_c": 460.0, "palm_fan": 620.0, "lamp": 330.0, "lamp_small": 200.0, "boat": 500.0, "covered_car": 180.0}
 const POSTCARDS := [Vector3(126, 1.3, 153), Vector3(48, 0.9, -170), Vector3(-148, 1.2, 250), Vector3(-290, 1.2, -328), Vector3(-398, 1.2, 388), Vector3(55, 0.6, 385), Vector3(-137, 1.2, -135),
-	Vector3(-290, 1.2, 72), Vector3(-360, 1.2, 60), Vector3(-56, 1.2, -225), Vector3(6, 1.2, -395), Vector3(-200, 1.2, 210)]
+	Vector3(-290, 1.2, 72), Vector3(-360, 1.2, 60), Vector3(-56, 1.2, -225), Vector3(6, 1.2, -395), Vector3(-200, 1.2, 210),
+	Vector3(39.5, 1.2, 603), Vector3(-51, 1.2, 480), Vector3(-260, 1.2, 420), Vector3(-262, 1.2, 588)]
 var env := Environment.new()
 var we := WorldEnvironment.new()
 var sun := DirectionalLight3D.new()
@@ -42,9 +43,11 @@ func build() -> void:
 	# architecture is generated on worker threads
 	var jobs: Array[Callable] = []
 	for i in 4:
-		for j in 8: jobs.append(City.block.bind(i, j))
+		for j in City.NJ - 1: jobs.append(City.block.bind(i, j))
 	for q in 8: jobs.append(City.waterfront.bind(q))
 	jobs.append(City.pier)
+	for q in 2: jobs.append(Port.quay.bind(q))
+	jobs.append(Port.ship)
 	jobs.append(City.backdrop)
 	var out: Array = []
 	out.resize(jobs.size())
@@ -54,7 +57,8 @@ func build() -> void:
 		await get_tree().process_frame
 	WorkerThreadPool.wait_for_group_task_completion(id)
 	for q in out.size():
-		_commit(out[q], q < jobs.size() - 1)
+		var n := _commit(out[q], q < jobs.size() - 1)
+		if q == jobs.size() - 2: ship = n
 		progress.emit(0.5 + 0.35 * q / out.size(), "Placing districts")
 		if q % 4 == 0: await get_tree().process_frame
 	_signals()
@@ -89,7 +93,13 @@ func build() -> void:
 
 # ---------------------------------------------------------------- static parts
 
-func _commit(k: MeshKit, collide: bool) -> void:
+## A loose object with collision that its owner frees again (mission crates).
+func piece(k: MeshKit) -> Node3D:
+	var n := _commit(k, true)
+	chunks = chunks.filter(func(c) -> bool: return c.root != n)
+	return n
+
+func _commit(k: MeshKit, collide: bool) -> Node3D:
 	var n := Node3D.new()
 	add_child(n)
 	var mi := MeshInstance3D.new()
@@ -125,6 +135,7 @@ func _commit(k: MeshKit, collide: bool) -> void:
 		var c := Vector3.ZERO
 		for p in k.props: c += p[1].origin
 		chunks.append({"pos": c / k.props.size(), "props": k.props, "node": null, "root": n})
+	return n
 
 func _sign(s: Array) -> MeshInstance3D:
 	var t := TextMesh.new()
@@ -233,42 +244,43 @@ func _terrain() -> void:
 	xs.append_array(PackedFloat32Array([105, 125, 150, 190, 250, 330]))
 	for q in 4: _grid(xs, _steps(-420 + q * 210, -210 + q * 210, 3.5), City.beach_h, Mats.m.sand, true)
 	_grid(xs, _steps(-1500, -420, 24), City.beach_h, Mats.m.sand)
-	_grid(xs, _steps(420, 1500, 24), City.beach_h, Mats.m.sand)
+	_grid(xs, _steps(420, 630, 7), City.beach_h, Mats.m.sand, true)
+	_grid(xs, _steps(630, 1500, 24), City.beach_h, Mats.m.sand)
 	var nz := FastNoiseLite.new()
 	nz.frequency = 0.0022
 	nz.fractal_octaves = 4
 	var hill := func(x: float, z: float) -> float:
-		var d := maxf(maxf(-417.0 - x, absf(z) - 407.0), 0.0)
+		var d := maxf(maxf(-417.0 - x, maxf(z - City.ZN, City.ZS - z)), 0.0)
 		var inland := smoothstep(-480.0, -1300.0, x)
 		return (-0.06 if d < 1.0 else 0.02) + smoothstep(10.0, 420.0, d) * (nz.get_noise_2d(x, z) * 0.5 + 0.5) * (6.0 + 95.0 * inland) * smoothstep(8.0, -60.0, x)
 	var wx := PackedFloat32Array([-2600, -2200, -1900, -1650, -1450, -1300, -1180, -1080, -990, -910, -840, -780, -720, -660, -600, -550, -500, -460, -430, -417.5])
 	_grid(wx, _steps(-1600, 1600, 50), hill, Mats.m.grass)
 	for s in [-1, 1]:
-		_grid(_steps(-417.5, 9, 35), _steps(407.5, 1600, 45) if s > 0 else _steps(-1600, -407.5, 45), hill, Mats.m.grass)
+		_grid(_steps(-417.5, 9, 35), _steps(City.ZN, 1600, 45) if s > 0 else _steps(-1600, -407.5, 45), hill, Mats.m.grass)
 	# world limits: friendly concrete barriers and invisible walls
 	var k := MeshKit.new()
 	for q in City.ST: k.solid(Vector3(-419.5, 2, q), Vector3(1, 60, 100))
-	k.solid(Vector3(-200, 2, 409.5), Vector3(440, 60, 1))
+	k.solid(Vector3(-200, 2, City.ZN + 2.0), Vector3(440, 60, 1))
 	k.solid(Vector3(-200, 2, -409.5), Vector3(440, 60, 1))
-	k.solid(Vector3(150, 2, 420), Vector3(300, 60, 1))
+	k.solid(Vector3(150, 2, 612), Vector3(300, 60, 1))
 	k.solid(Vector3(150, 2, -420), Vector3(300, 60, 1))
-	k.solid(Vector3(300, 2, 0), Vector3(1, 60, 860))
-	for q in 60:
+	k.solid(Vector3(300, 2, 96), Vector3(1, 60, 1040))
+	for q in 75:
 		k.box("concrete", Vector3(-418.2, 0.42, -400 + q * 13.6), Vector3(0.5, 0.84, 9.5), Color(0.9, 0.9, 0.88))
 		if q < 32:
-			for s in [-1, 1]: k.box("concrete", Vector3(-412 + q * 13.2, 0.42, s * 408.4), Vector3(9.5, 0.84, 0.5), Color(0.9, 0.9, 0.88))
+			for s in [-1, 1]: k.box("concrete", Vector3(-412 + q * 13.2, 0.42, City.ZN + 0.9 if s > 0 else City.ZS - 0.9), Vector3(9.5, 0.84, 0.5), Color(0.9, 0.9, 0.88))
 	_commit(k, true)
 
 func _roads() -> void:
 	for i in 5: # split for culling
 		var a := -417.5 + i * 82.9
-		for j in 5: _grid(PackedFloat32Array([a, a + 82.9]), PackedFloat32Array([-407.5 + j * 163.0, -407.5 + (j + 1) * 163.0]), func(_x: float, _z: float) -> float: return 0.0, Mats.m.road)
+		for j in 6: _grid(PackedFloat32Array([a, a + 82.9]), PackedFloat32Array([lerpf(City.ZS, City.ZN, j / 6.0), lerpf(City.ZS, City.ZN, (j + 1) / 6.0)]), func(_x: float, _z: float) -> float: return 0.0, Mats.m.road)
 	var b := StaticBody3D.new()
 	var cs := CollisionShape3D.new()
 	var bx := BoxShape3D.new()
-	bx.size = Vector3(440, 4, 840)
+	bx.size = Vector3(440, 4, City.ZN - City.ZS + 24.0)
 	cs.shape = bx
-	cs.position = Vector3(-211, -2, 0)
+	cs.position = Vector3(-211, -2, (City.ZN + City.ZS) / 2)
 	b.add_child(cs)
 	add_child(b)
 
@@ -413,10 +425,13 @@ func _update_sky(dt: float) -> void:
 	env.background_energy_multiplier = 1.0
 	env.tonemap_exposure = lerpf(1.55, 1.02, maxf(day, gold * 0.72)) * lerpf(1.0, 1.18, over)
 	var fogc := Color(0.018, 0.022, 0.038).lerp(Color(0.60, 0.72, 0.84), day).lerp(Color(0.92, 0.52, 0.36), gold * 0.72 * (1.0 - over)).lerp(Color(0.40, 0.43, 0.47) * (0.06 + day), over * 0.8)
+	fogc = fogc.lerp(Color(0.17, 0.20, 0.26), (1.0 - day) * smoothstep(0.009, 0.022, Game.wx[2]))     # city glow in night fog
 	env.fog_light_color = fogc
 	env.fog_light_energy = 0.85
 	env.fog_sun_scatter = 0.12 * (1.0 - over)
 	env.fog_density = Game.wx[2] * 0.55
+	var hz := fogc.srgb_to_linear() * 0.85
+	sky_mat.set_shader_parameter("haze", Vector4(hz.r, hz.g, hz.b, smoothstep(0.009, 0.022, Game.wx[2])))
 	env.volumetric_fog_density = 0.0016 + Game.wx[2] * 0.75
 	env.volumetric_fog_length = 120.0
 	env.volumetric_fog_albedo = Color(0.95, 0.95, 0.95)
@@ -460,6 +475,9 @@ func _process(dt: float) -> void:
 	rain.global_position = c + Vector3(0, 11, 0) - cam.global_basis.z * 6.0
 	rain.visible = not (inside and Game.player.first_person())
 	rain.amount_ratio = clampf(Game.wx[1], 0.05, 1.0) * (1.0 if Settings.v.post > 0 else 0.4)
+	beam.visible = beacons[4].on and Game.night_amount() > 0.3 and c.distance_squared_to(beam.position) < 160000.0
+	for l in ship_lights: l.visible = Game.night_amount() > 0.3 and ship.position.z < 800.0
+	if beam.visible: beam.rotation = Vector3(-0.10, time * 0.55, 0)
 	_stream(c)
 	_lamp_t -= dt
 	if _lamp_t < 0.0:
@@ -512,10 +530,10 @@ func _signals() -> void:
 	var pole := MeshKit.new()
 	var by := {}
 	for i in 5:
-		for j in 9:
+		for j in City.NJ:
 			for d in [Vector3(0, 0, 1), Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(-1, 0, 0)]:
 				var from: Vector3 = City.node_pos(i, j) - d * 50.0
-				if from.x > -3.0 or from.x < -415.0 or absf(from.z) > 405.0: continue
+				if from.x > -3.0 or from.x < -415.0 or from.z < City.ZS + 2.0 or from.z > City.ZN - 2.0: continue
 				var right: Vector3 = d.cross(Vector3.UP)
 				var p: Vector3 = City.node_pos(i, j) + d * 8.0 + right * 7.7
 				if p.x > -3.0: p.x = -2.4
@@ -574,6 +592,74 @@ func _poi() -> void:
 		Game.clock = 19.05 if Game.clock < 19.0 else 18.95
 		Game.hud.fade_through()
 		Game.toast.emit("Golden hour"))
+	add_interact(Port.OFFICE + Vector3(8.4, 0, 7.5), 2.2, "Rest until nightfall", func() -> void:
+		Game.clock = 21.0
+		Game.hud.fade_through()
+		Game.toast.emit("The harbour lights up"), func() -> bool: return Game.clock > 5.0 and Game.clock < 20.7)
+
+	for z in Port.LADDERS: add_interact(Vector3(Port.QUAY_X + 0.8, -0.9, z), 3.0, "Climb the ladder", func() -> void: Game.player.teleport(Vector3(Port.QUAY_X - 2.6, 0.2, z), PI / 2), func() -> bool: return Game.player.swimming)
+	# harbour beacons and the lighthouse lamp
+	for p in Port.BEACONS:
+		var k := MeshKit.new()
+		k.box("metal_dark", p + Vector3.UP * 0.7, Vector3(0.34, 1.4, 0.34), Color(0.14, 0.15, 0.16))
+		k.box("paint", p + Vector3.UP * 1.15, Vector3(0.40, 0.3, 0.40), Color(0.92, 0.70, 0.12))
+		k.solid(p + Vector3.UP * 0.8, Vector3(0.4, 1.6, 0.4))
+		var n := _commit(k, true)
+		var g := MeshInstance3D.new()
+		var s := SphereMesh.new()
+		s.radius = 0.2; s.height = 0.4; s.radial_segments = 16; s.rings = 8
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.9, 0.62, 0.3)
+		m.emission = Color(1.0, 0.62, 0.22)
+		m.emission_enabled = true
+		m.emission_energy_multiplier = 0.0
+		s.material = m
+		g.mesh = s
+		g.position = p + Vector3.UP * 1.55
+		n.add_child(g)
+		var l := OmniLight3D.new()
+		l.light_color = Color(1.0, 0.70, 0.36)
+		l.omni_range = 16.0
+		l.light_energy = 5.0
+		l.position = p + Vector3.UP * 2.1
+		l.visible = false
+		n.add_child(l)
+		beacons.append({"mat": m, "light": l, "on": false})
+	beam = SpotLight3D.new()
+	beam.position = Port.LIGHTHOUSE + Vector3.UP * 29.0
+	beam.spot_range = 190.0
+	beam.spot_angle = 7.0
+	beam.light_energy = 60.0
+	beam.light_volumetric_fog_energy = 3.0
+	beam.light_color = Color(1.0, 0.92, 0.76)
+	beam.visible = false
+	add_child(beam)
+	ship.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	for p in [Vector3(17, 14, -44), Vector3(18, 14, 6), Vector3(-14, 13, -16), Vector3(0, 26, 34)]:
+		var l := OmniLight3D.new()
+		l.light_color = Color(1.0, 0.84, 0.62)
+		l.light_energy = 7.0
+		l.omni_range = 42.0
+		l.position = p
+		l.visible = false
+		ship.add_child(l)
+		ship_lights.append(l)
+	port_state(false)
+var ship: Node3D
+var beacons: Array = []
+var beam: SpotLight3D
+var ship_lights: Array[OmniLight3D] = []
+
+func light_beacon(q: int, on: bool) -> void:
+	beacons[q].on = on
+	beacons[q].mat.emission_energy_multiplier = 7.0 if on else 0.0
+	beacons[q].light.visible = on
+
+## Before the finale the harbour is dark and its ship is still at sea.
+func port_state(open: bool) -> void:
+	for q in beacons.size(): light_beacon(q, open)
+	ship.position = Port.SHIP if open else Port.SHIP_AWAY
+	ship.reset_physics_interpolation()
 
 func spawn_cards() -> void:
 	for id in cards: cards[id].queue_free()

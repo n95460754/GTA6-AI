@@ -26,7 +26,7 @@ func _ready() -> void:
 	Game.clock_rate = 0.0
 	Game.clock = 17.0
 	for i in 16:
-		var at := Vector3([-101.0, -121.5, 3.0, -201.0][i % 4], 0.2, randf_range(-300, 300))
+		var at := Vector3([-101.0, -121.5, 3.0, -201.0][i % 4], 0.2, randf_range(-300, 580))
 		P.teleport(at, randf() * TAU)
 		W.stream_all_near(at)
 		W.traffic.prewarm()

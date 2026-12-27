@@ -7,6 +7,10 @@ signal completed(id: String, reward: int)
 signal failed(id: String, reason: String)
 signal line_shown(who: String, text: String)
 
+const NPCS := {"nadia": Vector3(-22.4, 0.15, 25.0), "rex": Vector3(-128.4, 0.17, -131.5), "marisol": Vector3(-21.6, 0.15, 433.0), "tomas": Vector3(31.0, 0.15, 590.0)}
+const FINALE := "harbour_lights"
+const DROPS := [["Sol & Salt", -15.0, 24.0], ["Halcyon Pier", -5.5, 140.0], ["Threadline", -115.0, 62.0], ["Central Plaza", -215.0, 52.0], ["Cypress Grove", -315.0, 152.0], ["Rex's Garage", -105.5, -128.0]]
+
 static var DATA := {}
 var active := ""
 var step := 0
@@ -22,6 +26,10 @@ var _people: Array = []
 var _points: Array = []      ## active interact entries owned by missions
 var _marker: MeshInstance3D
 var _givers := {}
+var _van: Vehicle            ## vehicle lent by the current mission
+var _lv := Vector3.INF       ## van velocity at the previous cargo sample
+var _lt := 0.0
+var _beep := 0.0
 
 static func load_data() -> void:
 	if DATA.is_empty():
@@ -52,7 +60,7 @@ func _ready() -> void:
 func begin(saved := {}) -> void:
 	_clear()
 	active = ""
-	Game.player.photo_taken.connect(_on_photo)
+	if not Game.player.photo_taken.is_connected(_on_photo): Game.player.photo_taken.connect(_on_photo)
 	_place_npcs()
 	var id := String(saved.get("id", ""))
 	if DATA.has(id):
@@ -60,11 +68,14 @@ func begin(saved := {}) -> void:
 		step = clampi(int(saved.get("step", 0)), 0, DATA[id].objectives.size() - 1)
 		mission_t = float(saved.get("t", 0.0))
 		state = saved.get("state", {})
+		if objective().type == "haul":       # the lent van is not saved: go back to picking it up
+			while step > 0 and objective().type != "enter": step -= 1
 		if DATA[id].has("weather"):
 			Game.set_weather(DATA[id].weather, true)
 			Game.lock_weather = true
 		_enter_step(true)
 	else: _offer()
+	_harbour()
 
 func to_dict() -> Dictionary:
 	return {"id": active, "step": step, "t": mission_t, "state": state} if active != "" else {}
@@ -76,6 +87,36 @@ func stop() -> void:
 	target = Vector3.INF
 	waypoint = Vector3.INF
 	_marker.visible = false
+	if is_instance_valid(_van): _van.queue_free()
+	_van = null
+
+## Keeps the harbour in step with the story: dark before the finale, lit and busy after it.
+func _harbour() -> void:
+	var open: bool = Game.done.has(FINALE)
+	if active == FINALE and not open:
+		for q in step: if DATA[FINALE].objectives[q].type == "arrival": open = true
+	Game.world.port_state(open)
+	if active == FINALE and not open:
+		for q in Game.world.beacons.size(): if _has(state.get("lit", []), q): Game.world.light_beacon(q, true)
+
+## Hands the lent van over to normal traffic, which removes it once nobody is near.
+func _return_van() -> void:
+	if is_instance_valid(_van): Game.world.traffic.parked["x%d" % _van.get_instance_id()] = _van
+	_van = null
+
+func _lend(o: Dictionary) -> void:
+	if is_instance_valid(_van): return
+	var T: Node3D = Game.world.traffic
+	for k in T.parked.keys():             # keep the loading bay free
+		var c: Variant = T.parked[k]
+		if is_instance_valid(c) and c.driver == null and _flat(c.global_position, v3(o.pos)) < 9.0:
+			c.queue_free()
+			T.parked.erase(k)
+	_van = Vehicle.make(o.van, Color(0.86, 0.90, 0.92))
+	_van.locked = false
+	Game.world.add_child(_van)
+	_van.global_transform = Transform3D(Basis(Vector3.UP, PI), v3(o.pos))
+	_van.reset_physics_interpolation()
 
 func _clear() -> void:
 	for p in _points: Game.world.interact.erase(p)
@@ -84,13 +125,13 @@ func _clear() -> void:
 	_people.clear()
 
 func _place_npcs() -> void:
-	Game.world.peds.npc("nadia", v3(DATA.first_light.pos), -PI / 2)
-	Game.world.peds.npc("rex", v3(DATA.checkpoint_coast.pos), -PI / 2)
+	for who in NPCS: Game.world.peds.npc(who, NPCS[who], -PI / 2)
 
 func available(id: String) -> bool:
 	var d: Dictionary = DATA[id]
 	if Game.done.has(id) and not d.get("repeat", false): return false
-	return not d.has("needs") or Game.done.has(d.needs)
+	for n in d.get("needs", []): if not Game.done.has(n): return false
+	return true
 
 func uses(npc: String) -> bool:
 	if talking: return true
@@ -126,6 +167,9 @@ func start(id: String) -> void:
 	if DATA[id].has("weather"):
 		Game.set_weather(DATA[id].weather)
 		Game.lock_weather = true
+	if DATA[id].get("night", false) and Game.clock > 4.5 and Game.clock < 21.4:
+		Game.clock = 21.4
+		Game.hud.fade_through()
 	started.emit(id)
 	Game.hud.banner(tr(DATA[id].title), tr(DATA[id].desc))
 	Audio.ui("notify")
@@ -140,7 +184,7 @@ func _enter_step(restored: bool) -> void:
 	var o := objective()
 	if not restored:
 		var keep := {}
-		for k in ["low", "missed"]: if state.has(k): keep[k] = state[k]
+		for k in ["low", "missed", "cargo"]: if state.has(k): keep[k] = state[k]
 		state = keep
 	target = Vector3.INF
 	target_r = float(o.get("r", 1.2))
@@ -149,6 +193,28 @@ func _enter_step(restored: bool) -> void:
 			var p := v3(o.get("pos", DATA[active].pos))
 			target = p + Vector3(1.4, 0, 0)
 			_points.append(Game.world.add_interact(target, 2.4, tr(o.text), _talk, func() -> bool: return not talking))
+		"enter": if o.has("van"): _lend(o)
+		"search":
+			if not state.has("open"):
+				state.open = []
+				for q in o.crates.size(): state.open.append(q)
+				state.good = randi() % o.crates.size()
+			for q in o.crates.size(): _spawn_crate(q, o)
+		"haul":
+			if not state.has("drops"):
+				var pool := range(DROPS.size())
+				pool.shuffle()
+				state.drops = pool.slice(0, int(o.count))
+				state.at = 0
+				if not state.has("cargo"): state.cargo = 100.0
+			_lv = Vector3.INF
+			_next_drop(o)
+		"beacons":
+			if not state.has("lit"):
+				state.lit = []
+				state.left_t = float(o.limit)
+			for q in Port.BEACONS.size(): if not _has(state.lit, q): _offer_beacon(q)
+		"arrival": _arrival.call_deferred()
 		"goto": target = v3(o.pos)
 		"photo": target = v3(o.pos)
 		"warn":
@@ -161,13 +227,13 @@ func _enter_step(restored: bool) -> void:
 		"deliver":
 			if not state.has("to"):
 				var i := randi_range(1, 3)
-				var j := randi_range(1, 6)
+				var j := randi_range(1, City.NJ - 2)
 				state.to = [City.AV[i] - 9.0, 0.15, City.ST[j] + randf_range(30, 70)]
 				var L := 0.0
 				var r := City.route(Game.player.global_position, v3(state.to))
 				for q in range(1, r.size()): L += r[q].distance_to(r[q - 1])
 				state.left_t = L / 9.0 + 30.0
-				Game.message.emit("Nadia", tr("Order for") + " " + City.street_name(v3(state.to)) + ", " + tr(City.district(v3(state.to))))
+				Game.message.emit(String(DATA[active].giver).capitalize(), tr("Order for") + " " + City.street_name(v3(state.to)) + ", " + tr(City.district(v3(state.to))))
 			target = v3(state.to)
 	step_changed.emit(active, step)
 	if step > 0 and not restored: Audio.ui("ui_ok", -8)
@@ -194,6 +260,88 @@ func _spawn_person(q: int, o: Dictionary) -> void:
 		if i >= 0: state.left.remove_at(i)
 		_say_one(h, tr(o.replies[q]))
 	_points.append(e)
+
+## Storm-tossed crate: one of them holds the part, the rest hold surprises.
+func _spawn_crate(q: int, o: Dictionary) -> void:
+	var pos := v3(o.crates[q])
+	var k := MeshKit.new()
+	k.box("crate", Vector3(0, 0.55, 0), Vector3(1.5, 1.1, 1.1), Color(0.95, 0.80, 0.60))
+	for x in [-0.62, 0.62]: k.box("paint", Vector3(x, 0.55, 0), Vector3(0.12, 1.14, 1.14), Color(0.10, 0.38, 0.45) if _has(state.open, q) else Color(0.5, 0.5, 0.5))
+	k.solid(Vector3(0, 0.55, 0), Vector3(1.5, 1.1, 1.1))
+	var n: Node3D = Game.world.piece(k)
+	n.global_position = pos
+	n.rotation.y = q * 1.3
+	_people.append(n)
+	if not _has(state.open, q): return
+	var e: Dictionary = Game.world.add_interact(pos, 2.4, tr("Open the crate"), Callable(), func() -> bool: return not talking)
+	e.fn = func() -> void:
+		if active == "" or objective().type != "search": return
+		Game.world.interact.erase(e)
+		_points.erase(e)
+		state.open = state.open.filter(func(x) -> bool: return int(x) != q)
+		Audio.at("door", pos, -2, 0.8)
+		if int(state.good) == q:
+			Game.toast.emit(o.found)
+			_next()
+		else: Game.toast.emit(o.junk[q])
+	_points.append(e)
+
+func _offer_beacon(q: int) -> void:
+	var e: Dictionary = Game.world.add_interact(Port.BEACONS[q], 2.4, tr("Light the beacon"), Callable(), func() -> bool: return not talking and Game.player.vehicle == null)
+	e.fn = func() -> void:
+		if active == "" or objective().type != "beacons": return
+		Game.world.interact.erase(e)
+		_points.erase(e)
+		state.lit.append(q)
+		Game.world.light_beacon(q, true)
+		Audio.at("ui_ok", Port.BEACONS[q], 0)
+	_points.append(e)
+
+func _next_drop(o: Dictionary) -> void:
+	var d: Array = DROPS[int(state.drops[int(state.at)])]
+	target = Vector3(d[1], 0, d[2])
+	target_r = 6.0
+	var L := 0.0
+	var r := City.route(Game.player.global_position, target)
+	for q in range(1, r.size()): L += r[q].distance_to(r[q - 1])
+	state.left_t = L / float(o.pace) + 30.0
+	state.stop = 0.0
+
+## The Blue Heron follows the beacons into port.
+func _arrival() -> void:
+	if talking: return
+	var id := active
+	var P: Player = Game.player
+	var ship: Node3D = Game.world.ship
+	if P.vehicle: P.exit_vehicle(true)
+	talking = true
+	_advance = false
+	P.frozen = true
+	P.velocity = Vector3.ZERO
+	Game.hud.cinema(true)
+	Game.hud.fade_through()
+	Game.set_weather("Clear")
+	Game.hud.show_line("Tomas", tr("There she is. Look at her. She can see the way home."))
+	line_shown.emit("Tomas", "There she is. Look at her. She can see the way home.")
+	Audio.at("horn", Port.SHIP, 6, 0.42)
+	cinema.make_current()
+	var T := 13.0
+	var t := 0.0
+	while t < T and not _advance:
+		var k := t / T
+		ship.position = Port.SHIP + Vector3(0, 0, 210.0 * pow(1.0 - k, 2.0))
+		cinema.look_at_from_position(Vector3(86, 3.5, 398).lerp(Vector3(76, 6.0, 408), smoothstep(0.0, 1.0, k)), ship.position + Vector3(-3, 11, -50), Vector3.UP)
+		if k > 0.45 and t - get_process_delta_time() <= T * 0.45: Audio.at("horn", Port.SHIP, 6, 0.42)
+		await get_tree().process_frame
+		if not is_inside_tree() or active != id: return
+		t += get_process_delta_time()
+	Game.hud.hide_line()
+	Game.hud.cinema(false)
+	P.cam.make_current()
+	P.frozen = false
+	talking = false
+	_next()
+	_harbour()
 
 ## Short in-world exchange, then the person walks off the sand.
 func _say_one(h: Human, text: String) -> void:
@@ -290,9 +438,26 @@ func _process(dt: float) -> void:
 	mission_t += dt
 	var o := objective()
 	var P: Player = Game.player
-	if P.vehicle: state.low = minf(float(state.get("low", 100.0)), P.vehicle.health)
+	if P.vehicle and (not is_instance_valid(_van) or P.vehicle == _van): state.low = minf(float(state.get("low", 100.0)), P.vehicle.health)
 	match o.type:
-		"enter": if P.vehicle: _next()
+		"enter":
+			if o.has("van"):
+				if not is_instance_valid(_van): _lend(o)
+				target = _van.global_position
+				target_r = 3.0
+				if P.vehicle == _van: _next()
+			elif P.vehicle: _next()
+		"search": _scan(o, dt)
+		"haul": _haul(o, P, dt)
+		"beacons":
+			state.left_t -= dt
+			target = Vector3.INF
+			for q in Port.BEACONS.size():
+				if _has(state.lit, q): continue
+				if target == Vector3.INF or P.global_position.distance_to(Port.BEACONS[q]) < P.global_position.distance_to(target): target = Port.BEACONS[q]
+			target_r = 1.2
+			if target == Vector3.INF: _next()
+			elif state.left_t < 0.0: fail("The ship had to turn back")
 		"goto":
 			if _flat(P.global_position, target) < target_r and (P.vehicle or not o.get("vehicle", false)): _next()
 		"photo": target = v3(o.pos) if _golden(o) else v3(o.wait_pos)
@@ -310,16 +475,17 @@ func _process(dt: float) -> void:
 		"race":
 			var pt: Array = o.points[int(state.i)]
 			target = Vector3(pt[0], 0, pt[1])
-			target_r = 7.0
+			var foot: bool = o.get("foot", false)
+			target_r = 3.0 if foot else 7.0
 			if int(state.i) > 0: state.t += dt
 			if state.t > float(o.limit): fail("Out of time")
-			elif P.vehicle and _flat(P.global_position, target) < 9.0:
+			elif (P.vehicle == null if foot else P.vehicle != null) and _flat(P.global_position, target) < (3.2 if foot else 9.0):
 				state.i = int(state.i) + 1
 				Audio.ui("ui_ok", -4)
 				if int(state.i) >= o.points.size():
 					var medal := "Gold" if state.t < o.gold else ("Silver" if state.t < o.silver else "Bronze")
-					var best: float = Game.stats.get("race_best", 9999.0)
-					if state.t < best: Game.stats.race_best = state.t
+					var key: String = o.get("record", "race_best")
+					if state.t < float(Game.stats.get(key, 9999.0)): Game.stats[key] = state.t
 					state.bonus = {"Gold": 150, "Silver": 60, "Bronze": 0}[medal]
 					state.medal = medal
 					_next()
@@ -328,14 +494,62 @@ func _process(dt: float) -> void:
 			if state.left_t < 0.0: fail("The order went cold")
 			elif _flat(P.global_position, target) < target_r + (3.0 if P.vehicle else 0.0): _next()
 
-func _golden(o: Dictionary) -> bool: return Game.clock >= o.from and Game.clock <= o.to
+## Cargo suffers from every hard brake, kerb and bump. Drops need a full stop.
+func _haul(o: Dictionary, P: Player, dt: float) -> void:
+	if not is_instance_valid(_van) or _van.health <= 0.0 or _van.in_water:
+		fail("The van is out of action")
+		return
+	state.left_t -= dt
+	_lt += dt
+	if _lt >= 0.1:
+		if _lv != Vector3.INF:
+			var g := (_van.linear_velocity - _lv).length() / _lt
+			if g > 11.0: state.cargo = maxf(0.0, float(state.cargo) - (g - 11.0) * _lt * 2.2)
+		_lv = _van.linear_velocity
+		_lt = 0.0
+	if state.left_t < 0.0: fail("The ice melted")
+	elif state.cargo < 40.0: fail("The cargo is ruined")
+	elif P.vehicle != _van: target = _van.global_position
+	else:
+		var d: Array = DROPS[int(state.drops[int(state.at)])]
+		target = Vector3(d[1], 0, d[2])
+		if _flat(_van.global_position, target) < 7.5 and _van.linear_velocity.length() < 1.2: state.stop += dt
+		else: state.stop = 0.0
+		if state.stop > 1.2:
+			state.at = int(state.at) + 1
+			Audio.ui("cash", -12)
+			if int(state.at) >= state.drops.size():
+				state.bonus = int(maxf(0.0, float(state.cargo) - 40.0) * 2.0)
+				_next()
+			else:
+				Game.toast.emit("Crate unloaded")
+				_next_drop(o)
+
+## The scanner beeps faster the closer Kai gets to the right crate.
+func _scan(o: Dictionary, dt: float) -> void:
+	var P: Vector3 = Game.player.global_position
+	var area := v3(o.area)
+	target = area if _flat(P, area) > float(o.area_r) else Vector3.INF
+	target_r = 6.0
+	var d := _flat(P, v3(o.crates[int(state.good)]))
+	state.sig = clampi(int(100.0 - d * 1.05), 0, 100)
+	_beep -= dt
+	if _beep <= 0.0 and target == Vector3.INF:
+		_beep = clampf(d * 0.035, 0.18, 2.2)
+		Audio.ui("ui_ok", -14)
+
+func _golden(o: Dictionary) -> bool:
+	if not o.has("from"): return true
+	return Game.clock >= o.from and Game.clock <= o.to if o.from < o.to else Game.clock >= o.from or Game.clock <= o.to
 
 func _on_photo(from: Vector3, dir: Vector3) -> void:
 	if active == "" or objective().type != "photo": return
 	var o := objective()
-	if _flat(from, v3(o.pos)) > o.r: Game.toast.emit("Get closer to the end of the pier")
-	elif not _golden(o): Game.toast.emit("Wait for the golden hour")
-	elif dir.dot(Game.world._sun_dir) < 0.86: Game.toast.emit("Point the camera at the sun")
+	var look: bool = o.has("look")
+	if _flat(from, v3(o.pos)) > o.r: Game.toast.emit("Stand inside the marker" if look else "Get closer to the end of the pier")
+	elif not _golden(o): Game.toast.emit("Wait for nightfall" if look else "Wait for the golden hour")
+	elif look and dir.dot((v3(o.look) - from).normalized()) < 0.90: Game.toast.emit("Point the camera at the subject")
+	elif not look and dir.dot(Game.world._sun_dir) < 0.86: Game.toast.emit("Point the camera at the sun")
 	else:
 		await get_tree().create_timer(0.6).timeout
 		if active != "" and objective().type == "photo": _next()
@@ -365,10 +579,10 @@ func _complete() -> void:
 	Game.pay(sum)
 	Game.hud.result(tr(d.title), sum, notes)
 	completed.emit(id, sum)
-	if id == "first_light":
-		Game.message.emit("Rex", tr("Heard about the photo. Come by the garage when you want to drive something properly."))
-		Game.message.emit("Nadia", tr("The sky is turning green. Can you come to the café?"))
-	elif id == "storm_warning": Game.message.emit("Nadia", tr("Lifeguards say hi. I have deliveries if you want steady cash."))
+	if int(Game.done[id]) == 1:
+		for m in d.get("messages", []): Game.message.emit(m[0], tr(m[1]))
+	_return_van()
+	_harbour()
 	_offer()
 	if not Game.testing: Saves.save_game("autosave")
 
@@ -378,6 +592,8 @@ func fail(reason: String) -> void:
 	active = ""
 	Game.hud.banner(tr("Mission failed"), tr(reason))
 	failed.emit(id, reason)
+	_return_van()
+	_harbour()
 	_offer()
 
 func abandon() -> void: if active != "" and not talking: fail("You called it off")
@@ -390,6 +606,11 @@ func hud_text() -> String:
 	match o.type:
 		"warn": t += "  %d/%d" % [o.people.size() - state.left.size(), o.people.size()]
 		"race": t += "  %d/%d   %s" % [int(state.i), o.points.size(), clock(state.t)]
+		"search": if state.has("sig") and target == Vector3.INF: t += "   %s %d%%" % [tr("signal"), state.sig]
+		"haul":
+			if Game.player.vehicle != _van: t = tr("Get back in the van")
+			t += "  %d/%d   %s %d%%   %s" % [int(state.at), state.drops.size(), tr("cargo"), roundi(state.cargo), clock(state.left_t)]
+		"beacons": t += "  %d/%d   %s" % [state.lit.size(), Port.BEACONS.size(), clock(state.left_t)]
 		"deliver": t += "   " + clock(state.left_t)
 		"photo": if not _golden(o): t = tr(o.wait)
 	return t

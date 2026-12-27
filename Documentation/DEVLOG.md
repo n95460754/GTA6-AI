@@ -16,3 +16,13 @@
 - The crossing test passed or failed by luck. It now sends people over a junction and checks the signal and the arrival.
 - Cars shot into the air (up to 55 m) when the player jumped out of a moving one. Found in a screenshot, reproduced by `tests/stress.gd`, fixed.
 - The exported build crashed on exit because cached materials outlived the renderer. The game now shuts down in order.
+
+## Session 2
+**Built.** Port Halcyon (two new rows of blocks and a quay), five missions, two characters, 38 new checks.
+
+**Found and fixed through tests and screenshots**
+- Harbour concrete and crates rendered almost black; containers lost their ribs because the grime layer flattened the normal map.
+- Tomas, a man with forty years at the lighthouse, first looked like a teenager.
+- The lent van could spawn boxed in by parked cars, and the first metres ruined the cargo. The loading bay is now cleared.
+- Parked cars faced against the traffic.
+- The ship's arrival was hidden behind crane legs; the camera moved to the water side and the ship got deck lights.

@@ -50,7 +50,7 @@ func _gui_input(e: InputEvent) -> void:
 func _pin(at: Vector2) -> void:
 	var w := center - (at - size * 0.5) / zoom
 	var ms: Missions = Game.world.missions
-	var p := Vector3(clampf(w.x, -415, 125), 0, clampf(w.y, -405, 405))
+	var p := Vector3(clampf(w.x, -415, 125), 0, clampf(w.y, -405, 605))
 	ms.waypoint = Vector3.INF if ms.waypoint != Vector3.INF and ms.waypoint.distance_to(p) < 14.0 / zoom + 6.0 else p
 	Audio.ui("ui_ok", -8)
 	_rt = 0.0
@@ -68,12 +68,15 @@ func _draw() -> void:
 	var xf := Transform2D(rot, size * 0.5) * Transform2D(0, Vector2(z, z), 0, Vector2.ZERO) * Transform2D(0, -c)
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.07, 0.25, 0.33) if not hc else Color(0, 0.1, 0.25))
 	draw_set_transform_matrix(xf)
-	draw_rect(Rect2(-62, -520, 1400, 1040), Color(0.76, 0.67, 0.50) if not hc else Color(0.5, 0.45, 0.3))
-	draw_rect(Rect2(-9, -520, 1400, 1040), land)
-	draw_rect(Rect2(3, -407, 414, 814), road)
+	draw_rect(Rect2(-62, -760, 1400, 1280), Color(0.76, 0.67, 0.50) if not hc else Color(0.5, 0.45, 0.3))
+	draw_rect(Rect2(-9, -760, 1400, 1280), land)
+	draw_rect(Rect2(3, -City.ZN, 414, City.ZN - City.ZS), road)
+	var sea := Color(0.07, 0.25, 0.33) if not hc else Color(0, 0.1, 0.25)
+	draw_rect(Rect2(-90, -City.ZN, 81, City.ZN - 410), sea)
+	draw_rect(Rect2(-Port.QUAY_X, -City.ZN, Port.QUAY_X + 3, City.ZN - 410), Color(0.34, 0.36, 0.38) if not hc else Color(0.3, 0.3, 0.3))
 	var tint := [Color(0.24, 0.20, 0.22), Color(0.25, 0.23, 0.18), Color(0.19, 0.21, 0.26), Color(0.18, 0.24, 0.19)]
 	for i in 4:
-		for j in 8: draw_rect(Rect2(17 + i * 100, -393 + j * 100, 86, 86), tint[i] if not hc else Color(0.1, 0.1, 0.1))
+		for j in City.NJ - 1: draw_rect(Rect2(17 + i * 100, -593 + j * 100, 86, 86), (tint[i] if j > 1 else Color(0.21, 0.23, 0.27)) if not hc else Color(0.1, 0.1, 0.1))
 	draw_rect(Rect2(-128, -City.PIER_Z - 4, 119, 8), Color(0.62, 0.50, 0.38))
 	if route.size() > 1:
 		var pts := PackedVector2Array()
@@ -83,8 +86,9 @@ func _draw() -> void:
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 	if not mini:
 		var f := UI.font("Oswald_500")
-		for i in 5: draw_string(f, xf * Vector2(12 + i * 100, -412), tr(City.AV_NAMES[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UI.MUTE)
+		for i in 5: draw_string(f, xf * Vector2(12 + i * 100, -612), tr(City.AV_NAMES[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UI.MUTE)
 		for i in 4: draw_string(f, xf * Vector2(28 + i * 100, 8), tr(City.DISTRICTS[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(UI.SAND, 0.75))
+	if not mini: draw_string(UI.font("Oswald_500"), xf * Vector2(28, -492), tr(City.PORT), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(UI.SAND, 0.75))
 	var ms: Missions = Game.world.missions
 	_icon(xf, City.BOUTIQUE, "T", UI.TEAL)
 	_icon(xf, City.GARAGE, "G", UI.SUN)

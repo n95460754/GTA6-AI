@@ -193,6 +193,9 @@ func _arrive(p: Ped) -> void:
 		"shore":
 			p.target = Vector3(randf_range(52, 57), 0, clampf(p.global_position.z + p.ring * randf_range(20, 50), -400, 400))
 			if absf(p.target.z) > 398.0: p.ring = -p.ring
+		"quay":
+			p.target = Vector3(randf_range(0, 16), 0.15, clampf(p.global_position.z + p.ring * randf_range(20, 60), 414, 588))
+			if p.target.z < 416.0 or p.target.z > 586.0: p.ring = -p.ring
 		"pier":
 			p.ring = -p.ring
 			p.target = Vector3(122 if p.ring > 0 else 12, 0.35, City.PIER_Z + randf_range(-2.4, 1.0))
@@ -207,7 +210,7 @@ func _plan_cross(p: Ped) -> bool:
 	var sz := 1 if p.corner in [0, 1] else -1
 	var along_x := randf() < 0.5
 	var nb := p.block + (Vector2i(-sx, 0) if along_x else Vector2i(0, sz))
-	if nb.x < 0 or nb.x > 3 or nb.y < 0 or nb.y > 7: return false
+	if nb.x < 0 or nb.x > 3 or nb.y < 0 or nb.y > City.NJ - 2: return false
 	p.next_block = nb
 	p.next_corner = {0: 1, 1: 0, 2: 3, 3: 2}[p.corner] if along_x else {0: 3, 3: 0, 1: 2, 2: 1}[p.corner]
 	p.target = corner_pos(nb, p.next_corner, p.off)
@@ -282,7 +285,9 @@ func spawn_near(at: Vector3, cam: Camera3D, hide: float) -> bool:
 func _roll(at: Vector3) -> Dictionary:
 	var beach_ok: bool = Game.clock > 7.5 and Game.clock < 20.3 and Game.wx[1] < 0.1
 	var r := randf()
-	if at.x > -60.0 and r < 0.62:
+	if at.x > -60.0 and at.z > 385.0 and r < 0.35 and Game.wx[1] < 0.3:
+		return {"zone": "quay", "pos": Vector3(randf_range(0, 16), 0.15, clampf(at.z + randf_range(-90, 90), 414, 588)), "state": ["walk", "walk", "chat", "stand"].pick_random(), "anim": ["phone", "idle", "photo"].pick_random()}
+	if at.x > -60.0 and at.z < 440.0 and r < 0.62:
 		var z := clampf(at.z + randf_range(-95, 95), -400, 400)
 		if absf(at.z - City.PIER_Z) < 100.0 and r < 0.10 and Game.wx[1] < 0.3: return {"zone": "pier", "pos": Vector3(randf_range(15, 120), 0.35, City.PIER_Z + randf_range(-2, 1))}
 		if beach_ok and r < 0.24:
@@ -300,7 +305,7 @@ func _roll(at: Vector3) -> Dictionary:
 			return {"zone": "bench", "state": "sit", "pos": Vector3(6.55, 0.62, bz), "yaw": -PI / 2}
 		return {"zone": "promenade", "pos": Vector3(randf_range(0.8, 5.4), 0.15, z), "state": "chat" if randf() < 0.18 else "walk"}
 	var n := City.nearest_node(at + Vector3(randf_range(-80, 80), 0, randf_range(-80, 80)))
-	var b := Vector2i(clampi(n.x - randi() % 2, 0, 3), clampi(n.y - randi() % 2, 0, 7))
+	var b := Vector2i(clampi(n.x - randi() % 2, 0, 3), clampi(n.y - randi() % 2, 0, City.NJ - 2))
 	var c := randi() % 4
 	var ring := 1 if randf() < 0.5 else -1
 	var a := corner_pos(b, c, 0.0)

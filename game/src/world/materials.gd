@@ -52,6 +52,10 @@ static func setup() -> void:
 	m.promenade = surf("pavement_02", 0.52)
 	m.curb = surf("concrete_floor_worn_001", 0.5, 0.0, 0.8)
 	m.concrete = surf("concrete_floor_worn_001", 0.25)
+	m.slab = surf("concrete_floor_worn_001", 0.25)       # sun-bleached harbour concrete
+	m.slab.set_shader_parameter("lift", 2.7)
+	m.crate = surf("wood_planks_grey", 0.8, 0.0, 0.7)
+	m.crate.set_shader_parameter("lift", 3.0)
 	m.asphalt = surf("asphalt_04", 0.25)
 	m.tiles = surf("large_grey_tiles", 0.33)
 	m.grass = surf("leafy_grass", 0.38)
@@ -62,6 +66,7 @@ static func setup() -> void:
 	m.deck = surf("wood_planks_grey", 0.42)
 	m.window = shaded("window", {"room": Vector3(3.4, 3.2, 4.4)})
 	m.shop = shaded("window", {"room": Vector3(6.0, 3.6, 7.0), "shop": 1.0, "glass_rough": 0.03})
+	m.corrugated = _corrugated()
 	m.neon = shaded("neon")
 	m.lamp = shaded("neon", {"base": 0.02, "power": 9.0})
 	for v in [["metal_dark", 0.45, 0.25], ["chrome", 0.16, 1.0], ["fabric", 0.9, 0.0], ["paint", 0.7, 0.0]]:
@@ -83,6 +88,35 @@ static func setup() -> void:
 	m.leaf = shaded("foliage", {"tint": Color(0.33, 0.47, 0.17)})
 	m.leaf_dry = shaded("foliage", {"tint": Color(0.58, 0.48, 0.30)})
 	m.bark = surf("palm_tree_bark", 1.0)
+
+## Ribbed sheet steel with streaks of grime, tinted per vertex.
+static func _corrugated() -> StandardMaterial3D:
+	var n := Image.create(1024, 4, false, Image.FORMAT_RGB8)
+	for x in 1024:
+		var sl := clampf(sin(x / 64.0 * TAU) * 1.7, -1.0, 1.0) * 0.62
+		var v := Vector3(sl, 0, 1).normalized() * 0.5 + Vector3.ONE * 0.5
+		for y in 4: n.set_pixel(x, y, Color(v.x, v.y, v.z))
+	n.generate_mipmaps()
+	var s := std(Color.WHITE, 0.62, 0.15)
+	s.vertex_color_use_as_albedo = true
+	s.normal_enabled = true
+	s.normal_texture = ImageTexture.create_from_image(n)
+	s.uv1_scale = Vector3(1.0 / 4.48, 1.0 / 4.48, 1.0)
+	s.detail_enabled = true
+	s.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+	s.detail_uv_layer = BaseMaterial3D.DETAIL_UV_1
+	var g := Image.create(256, 256, false, Image.FORMAT_RGB8)
+	var src := noise.get_image()
+	if src.is_compressed(): src.decompress()
+	for y in 256:
+		for x in 256:
+			var a := src.get_pixel(x * 2, (y / 6) * 2).r * 0.6 + src.get_pixel((x * 2 + 131) % 512, y * 2).r * 0.4
+			var k := lerpf(0.88, 1.0, smoothstep(0.30, 0.62, a))
+			g.set_pixel(x, y, Color(k, k * 0.98, k * 0.95))
+	g.generate_mipmaps()
+	s.detail_normal = s.normal_texture    # otherwise the detail layer flattens the ribs
+	s.detail_albedo = ImageTexture.create_from_image(g)
+	return s
 
 ## Returns the single optimised mesh of a prop GLB with game materials applied.
 static func prop(n: String) -> Mesh:

@@ -59,6 +59,7 @@ void fragment() {
 	float wash = 0.5 + 0.5 * sin(t_ * 0.95 + p.y * 0.035 + texture(noise_tex, p * 0.01).r * 9.0);
 	float shore = smoothstep(1.5 + wash * 1.3, 0.0, thick0) * smoothstep(0.30, 0.56, fn + 0.16 * wash);
 	float surf = smoothstep(shore_x + 34.0, shore_x + 2.0, p.x) * smoothstep(0.62, 0.95, sin(p.x * 0.42 + t_ * 0.95 + texture(noise_tex, p * vec2(0.004, 0.012)).r * 11.0)) * smoothstep(0.34, 0.60, fn);
+	surf *= 1.0 - smoothstep(405.0, 412.0, p.y) * (1.0 - smoothstep(608.0, 620.0, p.y));   // no surf inside the harbour
 	float caps = smoothstep(0.62, 1.0, crest * (0.55 + wind * 0.75)) * smoothstep(0.50, 0.68, fn) * (1.0 - far);
 	float foam = clamp(shore * 0.9 + surf * 0.75 + caps * 0.7, 0.0, 1.0) * smoothstep(0.0, 0.06, thick0 + 0.03);
 	ALBEDO = mix(deep * (1.0 - absorb) * 0.55, vec3(0.80, 0.84, 0.86), foam);

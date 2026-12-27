@@ -3,10 +3,14 @@ extends RefCounted
 ## Static layout of the Vice Coast slice plus the procedural architecture generator.
 ## World axes: +X is west (the ocean, where the sun sets), +Z is north, 1 unit = 1 metre.
 const AV := [-10.0, -110.0, -210.0, -310.0, -410.0]
-const ST := [-400.0, -300.0, -200.0, -100.0, 0.0, 100.0, 200.0, 300.0, 400.0]
+const ST := [-400.0, -300.0, -200.0, -100.0, 0.0, 100.0, 200.0, 300.0, 400.0, 500.0, 600.0]
 const AV_NAMES := ["Ocean Parade", "Flamingo Avenue", "Meridian Boulevard", "Cypress Avenue", "Sawgrass Way"]
-const ST_NAMES := ["Pelican St", "Marlin St", "Coral St", "Palmetto St", "Sunrise St", "Hibiscus St", "Lagoon St", "Heron St", "Causeway St"]
+const ST_NAMES := ["Pelican St", "Marlin St", "Coral St", "Palmetto St", "Sunrise St", "Hibiscus St", "Lagoon St", "Heron St", "Causeway St", "Anchor St", "Dockside St"]
+const NJ := 11               ## junctions along each avenue
+const ZS := -407.5           ## south and north ends of the street grid
+const ZN := 607.5
 const DISTRICTS := ["Beachfront", "Flamingo Shopping", "Downtown", "Cypress Grove"]
+const PORT := "Port Halcyon"
 const HALF := 7.0
 const LANE := 2.2
 const SEA := -1.0
@@ -26,9 +30,13 @@ static func beach_h(x: float, z: float) -> float:
 	if x < 46.0: y = lerpf(0.05, 0.12, smoothstep(9.0, 20.0, x)) + d * smoothstep(9.0, 22.0, x)
 	elif x < SHORE + 16.0: y = lerpf(0.12, -2.0, smoothstep(46.0, SHORE + 16.0, x)) + d * (1.0 - smoothstep(46.0, 70.0, x))
 	else: y = -2.0 - (x - SHORE - 16.0) * 0.075
+	# the harbour is dredged down to the foot of the quay
+	var port := smoothstep(404.0, 411.0, z) * (1.0 - smoothstep(610.0, 620.0, z))
+	if port > 0.0: y = lerpf(y, minf(y, -5.6), port)
 	return maxf(y, -16.0)
 
 static func ground_h(p: Vector3) -> float:
+	if p.x > -3.0 and p.x < Port.QUAY_X and p.z > Port.SOUTH and p.z < Port.NORTH: return 0.15
 	if p.x > 9.0:
 		return maxf(beach_h(p.x, p.z), pier_h(p))
 	if p.x > -3.0: return 0.15
@@ -43,17 +51,19 @@ static func on_road(p: Vector3) -> bool:
 	return absf(ax) < HALF or absf(az) < HALF
 
 static func district(p: Vector3) -> String:
+	if Port.contains(p): return PORT
 	if p.x > -3.0: return "Halcyon Beach"
 	return DISTRICTS[clampi(int((-10.0 - p.x) / 100.0), 0, 3)]
 
 static func street_name(p: Vector3) -> String:
+	if p.x > -2.0 and p.z > Port.SOUTH and p.z < Port.NORTH: return "Halcyon Quay"
 	var i := clampi(roundi((-10.0 - p.x) / 100.0), 0, 4)
-	var j := clampi(roundi((p.z + 400.0) / 100.0), 0, 8)
+	var j := clampi(roundi((p.z + 400.0) / 100.0), 0, NJ - 1)
 	return AV_NAMES[i] if absf(p.x - AV[i]) < absf(p.z - ST[j]) else ST_NAMES[j]
 
 static func node_pos(i: int, j: int) -> Vector3: return Vector3(AV[i], 0, ST[j])
 static func nearest_node(p: Vector3) -> Vector2i:
-	return Vector2i(clampi(roundi((-10.0 - p.x) / 100.0), 0, 4), clampi(roundi((p.z + 400.0) / 100.0), 0, 8))
+	return Vector2i(clampi(roundi((-10.0 - p.x) / 100.0), 0, 4), clampi(roundi((p.z + 400.0) / 100.0), 0, NJ - 1))
 
 ## Street route for the GPS (A* on the junction grid).
 static var _astar: AStar3D
@@ -61,10 +71,10 @@ static func route(a: Vector3, b: Vector3) -> PackedVector3Array:
 	if _astar == null:
 		_astar = AStar3D.new()
 		for i in 5:
-			for j in 9:
-				_astar.add_point(i * 9 + j, node_pos(i, j))
-				if j > 0: _astar.connect_points(i * 9 + j, i * 9 + j - 1)
-				if i > 0: _astar.connect_points(i * 9 + j, (i - 1) * 9 + j)
+			for j in NJ:
+				_astar.add_point(i * NJ + j, node_pos(i, j))
+				if j > 0: _astar.connect_points(i * NJ + j, i * NJ + j - 1)
+				if i > 0: _astar.connect_points(i * NJ + j, (i - 1) * NJ + j)
 	var pa := _road_point(a)
 	var pb := _road_point(b)
 	var best := PackedVector3Array()
@@ -90,15 +100,15 @@ static func _road_point(p: Vector3) -> Vector3:
 	var n := nearest_node(p)
 	var x: float = AV[n.x]
 	var z: float = ST[n.y]
-	if absf(p.x - x) < absf(p.z - z): return Vector3(x, 0, clampf(p.z, -400, 400))
+	if absf(p.x - x) < absf(p.z - z): return Vector3(x, 0, clampf(p.z, ST[0], ST[-1]))
 	return Vector3(clampf(p.x, -410, -10), 0, z)
 
 static func _ends(p: Vector3) -> Array:
 	var i := clampf((-10.0 - p.x) / 100.0, 0, 4)
-	var j := clampf((p.z + 400.0) / 100.0, 0, 8)
+	var j := clampf((p.z + 400.0) / 100.0, 0, NJ - 1)
 	var out := {}
 	for a in [floori(i + 0.01), ceili(i - 0.01)]:
-		for b in [floori(j + 0.01), ceili(j - 0.01)]: out[a * 9 + b] = true
+		for b in [floori(j + 0.01), ceili(j - 0.01)]: out[a * NJ + b] = true
 	return out.keys()
 
 # ---------------------------------------------------------------- blocks
@@ -114,8 +124,11 @@ static func block(i: int, j: int) -> MeshKit:
 	var z1: float = ST[j + 1] - HALF
 	_slab(k, x0, z0, x1, z1, 4.5)
 	k.solid(Vector3((x0 + x1) / 2, -0.35, (z0 + z1) / 2), Vector3(x1 - x0, 1.0, z1 - z0))
-	_street_furniture(k, R, x0, z0, x1, z1, i)
+	_street_furniture(k, R, x0, z0, x1, z1, i if j < 8 else 9)
 	var c := Vector3((x0 + x1) / 2, 0.15, (z0 + z1) / 2)
+	if j >= 8:
+		Port.block(k, R, i, j, x0, z0, x1, z1)
+		return k
 	match i:
 		0: _beachfront(k, R, x0, z0, x1, z1, j)
 		1:
@@ -174,6 +187,7 @@ static func _street_furniture(k: MeshKit, R: RandomNumberGenerator, x0: float, z
 				k.prop("lamp", p, yaw)
 				k.lamps.append(k.xf * (p + Vector3(cos(yaw), 0, -sin(yaw)) * 1.9 + Vector3.UP * 6.6))
 				k.solid(p + Vector3.UP * 2, Vector3(0.22, 4, 0.22))
+			elif q % 3 == 0 and col == 9 and R.randf() < 0.6: continue
 			elif q % 3 == 0:
 				k.prop(palms[R.randi() % palms.size()], p, R.randf() * TAU, R.randf_range(0.85, 1.15))
 				ground(k, "soil", p + Vector3.UP * 0.012, 1.3, 1.3)
@@ -674,5 +688,6 @@ static func backdrop() -> MeshKit:
 	for q in 46: # neighbouring beachfront towns north and south
 		var s := 1.0 if q % 2 else -1.0
 		var z := s * R.randf_range(450, 1350)
+		if s > 0.0: z += 210.0
 		tower(k, Vector3(R.randf_range(-190, -30), 0, z), R.randf_range(16, 30), R.randf_range(16, 34), R.randf_range(10, 55), ["d", "e", "f", "i"][R.randi() % 4], Color.WHITE, R.randf(), false)
 	return k

@@ -5,6 +5,7 @@ uniform vec3 moon_dir = vec3(-0.3, 0.6, -0.2);
 uniform float cloud_cover : hint_range(0.0, 1.0) = 0.35;
 uniform float cloud_quality = 1.0;
 uniform float flash = 0.0;
+uniform vec4 haze = vec4(0.0);   // fog colour, amount: thick fog swallows horizon and stars
 uniform vec2 cloud_shift = vec2(0.0);
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 
@@ -68,4 +69,5 @@ void sky() {
 	}
 	col += vec3(0.25, 0.28, 0.38) * flash * 0.5;
 	COLOR = d.y < 0.0 ? mix(hor, hor * 0.35, min(1.0, -d.y * 4.0)) * (1.0 - over * 0.4) : col;
+	COLOR = mix(COLOR, haze.rgb, haze.a * (1.0 - smoothstep(0.05, 0.75, d.y) * 0.65));
 }

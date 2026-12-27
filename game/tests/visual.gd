@@ -23,6 +23,23 @@ const DEF := {
 	"pause": {"pos": [3, 0.2, 24], "yaw": 1.571, "clock": 17.2, "ui": "pause"},
 	"shop": {"pos": [-121.5, 0.2, 60], "yaw": -1.2, "clock": 14.0, "ui": "clothes"},
 	"settings": {"menu_ui": true},
+	"port": {"pos": [8, 0.3, 425], "yaw": 3.6, "clock": 17.0},
+	"yard": {"pos": [-51, 0.3, 414], "yaw": 3.14, "clock": 15.0},
+	"dock": {"pos": [-121, 0.3, 415], "yaw": 2.2, "clock": 11.0},
+	"market": {"pos": [-219, 0.3, 425], "yaw": 2.1, "clock": 13.0},
+	"boss": {"pos": [-17, 0.3, 429], "yaw": 2.0, "clock": 16.0},
+	"ship": {"pos": [16, 0.3, 480], "yaw": 3.9, "clock": 19.6, "open": true},
+	"marisol": {"pos": [-19, 0.3, 433], "yaw": 1.57, "clock": 16.5, "mission": ["lost_cargo", 0], "talk_now": true},
+	"tomas": {"pos": [33, 0.3, 590], "yaw": 1.57, "clock": 18.6, "mission": ["lost_cargo", 2], "talk_now": true},
+	"crate": {"pos": [-59.5, 0.3, 469.5], "yaw": 2.3, "clock": 15.5, "mission": ["lost_cargo", 1]},
+	"beacon": {"pos": [40, 0.3, 584], "yaw": -0.5, "clock": 21.5, "wx": "Fog", "mission": ["harbour_lights", 1], "lit": [2, 4]},
+	"arrival": {"pos": [28, 0.3, 594], "yaw": 0.4, "clock": 21.6, "mission": ["harbour_lights", 2]},
+	"portnight": {"pos": [4, 0.3, 508], "yaw": 3.75, "clock": 21.5, "open": true},
+	"van": {"pos": [-12, 0.3, 452], "yaw": 0.6, "clock": 9.5, "mission": ["cold_chain", 1]},
+	"portmap": {"pos": [-20, 0.3, 440], "yaw": 3.14, "clock": 12.0, "open": true, "ui": "map"},
+	"fogday": {"pos": [-101, 0.3, 40], "yaw": 2.9, "clock": 10.0, "wx": "Fog"},
+	"menuport": {"shot": 4},
+	"tanks": {"pos": [-201, 0.3, 512], "yaw": 2.0, "clock": 17.0},
 	"touch": {"pos": [3, 0.2, 24], "yaw": 1.571, "clock": 17.2, "touch": true},
 }
 func _ready() -> void:
@@ -66,6 +83,7 @@ func _shot(main: Node, n: String, d: Dictionary, a: Dictionary) -> void:
 		Game.world.peds.clear()
 		Game.world.peds.prewarm(P.global_position)
 		Game.world.traffic.prewarm()
+		Game.world.port_state(d.has("open"))
 		if d.has("car"):
 			var v: Vehicle = Game.world.traffic.deliver_owned(d.car, P.global_position)
 			await get_tree().physics_frame
@@ -74,6 +92,12 @@ func _shot(main: Node, n: String, d: Dictionary, a: Dictionary) -> void:
 			v.linear_velocity = -v.global_basis.z * (0.0 if d.has("look") else 9.0)
 			if d.has("look"): P.yaw += d.look
 		if d.has("talk"): Game.world.missions.start("first_light")
+		if d.has("mission"):
+			var st := {"lit": d.lit, "left_t": 61.0} if d.has("lit") else {}
+			Game.world.missions.stop()
+			Game.world.missions.begin({"id": d.mission[0], "step": d.mission[1], "state": st})
+			Game.set_weather(d.get("wx", "Clear"), true)
+			if d.has("talk_now"): Game.world.missions._talk()
 		match d.get("ui", ""):
 			"phone": main.hud.open_phone()
 			"map": main.hud.open_map()
@@ -88,5 +112,11 @@ func _shot(main: Node, n: String, d: Dictionary, a: Dictionary) -> void:
 	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [a.out, n])
 	print("SHOT %s %.0f ms/frame draws=%d prims=%d" % [n, ms, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
 	if d.has("menu_ui"): main.menu.home()
-	if d.has("talk"): Game.world.missions.abandon()
+	if d.has("talk") or d.has("mission"):
+		Game.world.missions.talking = false
+		Game.world.missions.abandon()
+		main.player.frozen = false
+		main.hud.cinema(false)
+		main.hud.hide_line()
+		main.player.cam.make_current()
 	if d.has("car"): main.player.exit_vehicle(true)

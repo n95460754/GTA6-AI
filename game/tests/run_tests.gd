@@ -1,6 +1,6 @@
 extends Node
 ## Headless integration tests against the real game, no mocks.
-## godot --headless --fixed-fps 60 --path game res://tests/run_tests.tscn -- group=a|b|c|all
+## godot --headless --fixed-fps 60 --path game res://tests/run_tests.tscn -- group=a|b|c|d|all
 var passed := 0
 var failed := 0
 var main: Node
@@ -38,6 +38,7 @@ func _ready() -> void:
 		if g in ["a", "all"]: await _a()
 		if g in ["b", "all"]: await _b()
 		if g in ["c", "all"]: await _c()
+		if g in ["d", "all"]: await _d()
 	for s in Saves.SLOTS:
 		for x in ["", ".bak"]:
 			if FileAccess.file_exists(Saves._path(s) + x + ".keep"): DirAccess.rename_absolute(Saves._path(s) + x + ".keep", Saves._path(s) + x)
@@ -419,3 +420,212 @@ func _c() -> void:
 	await secs(0.5)
 	ok(M.active == "" and int(Game.done.salt_run) == 1, "late delivery fails cleanly and can be retried")
 	ok(M._givers.get("nadia") == "salt_run", "repeatable job is offered again")
+
+# ------------------------------------------------ d: Port Halcyon and chapter two
+func _to_target(up := 0.1) -> void:
+	P.teleport(W.missions.target + Vector3.UP * up)
+	await secs(0.3)
+
+func _d() -> void:
+	Settings.set_preset(0)
+	await _game()
+	var M := W.missions
+	Game.clock = 12.0
+	# ground, limits and names
+	var bad := []
+	var space := P.get_world_3d().direct_space_state
+	for x in range(-400, 40, 22):
+		for z in range(412, 606, 16):
+			var h := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(x, 60, z), Vector3(x, -20, z)))
+			if h.is_empty() or h.position.y < -0.05: bad.append([x, z])
+	ok(bad.is_empty(), "solid ground everywhere in the port", bad)
+	ok(City.district(Vector3(-200, 0, 500)) == "Port Halcyon" and City.district(Vector3(-200, 0, 350)) != "Port Halcyon", "the port has its own district name")
+	bad = []
+	for t in [Port.BOSS, Port.LIGHTHOUSE, Vector3(-410, 0, 600), Vector3(-219, 0, 430)]:
+		var r := City.route(Vector3(3, 0, 24), t)
+		if r.size() < 3: bad.append(t)
+		for q in r: if q.z < -401.0 or q.z > 601.0 or q.x < -411.0 or q.x > 130.0: bad.append(q)
+	ok(bad.is_empty(), "GPS routes reach every corner of the port", bad)
+	P.teleport(Vector3(-103, 0.3, 508), 0.0)
+	W.stream_all_near(P.global_position)
+	await secs(8.0)
+	var near := 0
+	for c in W.traffic.cars: if c.global_position.z > 405.0: near += 1
+	ok(near > 0, "traffic drives through the port", near)
+	ok(P.global_position.y > -0.5, "player stays above ground", P.global_position)
+	W.traffic.max_override = 0
+	W.traffic.clear()
+	W.peds.max_override = 0
+	# quay edge, water and ladder
+	P.teleport(Vector3(46.5, 0.5, 484))
+	await secs(2.5)
+	ok(P.swimming, "deep water beside the quay", P.global_position)
+	P.teleport(Vector3(45.4, -0.9, 480.0))
+	await secs(0.6)
+	await _use()
+	await secs(0.5)
+	ok(not P.swimming and P.global_position.y > 0.0, "a ladder leads back onto the quay", P.global_position)
+	# lost cargo
+	ok(not M.available("lost_cargo") and not W.beacons[0].on, "the port story waits for the storm")
+	Game.done = {"first_light": 1, "storm_warning": 1}
+	M._offer()
+	ok(M._givers.get("marisol") == "lost_cargo" and not M._givers.has("tomas"), "Marisol opens chapter two", M._givers)
+	M.start("lost_cargo")
+	await _talk()
+	ok(M.objective().type == "search" and M.state.open.size() == 5, "five crates to search")
+	var cr: Array = M.objective().crates
+	var good := int(M.state.good)
+	bad = []
+	for q in 5:
+		var c := Missions.v3(cr[q])
+		if W.ship == null or not is_finite(City.ground_h(c)): bad.append(q)
+		if q == good: continue
+		if M.state.open.size() == 5:
+			P.teleport(c + Vector3(1.3, 0.1, 0.9))
+			await secs(0.4)
+			await _use()
+	ok(M.state.open.size() == 4 and M.objective().type == "search", "a wrong crate is opened and crossed off", M.state)
+	var keep: Dictionary = JSON.parse_string(JSON.stringify(M.to_dict()))
+	await main.enter_game({"pos": [-50.8, 0.2, 500], "mission": keep})
+	P = main.player
+	ok(M.active == "lost_cargo" and M.state.open.size() == 4 and int(M.state.good) == good, "the search survives save and load", M.state)
+	await secs(0.3)
+	ok(M.state.has("sig") and M.target == Vector3.INF, "the scanner guides, not the map", M.state.get("sig"))
+	P.teleport(Missions.v3(cr[good]) + Vector3(1.3, 0.1, 0.9))
+	await secs(0.4)
+	await _use()
+	await secs(0.2)
+	ok(M.objective().get("npc") == "tomas", "the right crate holds the lens", M.step)
+	await _to_target()
+	await _use()
+	await _talk()
+	ok(Game.done.has("lost_cargo") and M._givers.get("marisol") == "cold_chain" and not M._givers.has("tomas"), "Lost Cargo completes and opens Cold Chain", M._givers)
+	# cold chain: a clean run, a rough one
+	M.start("cold_chain")
+	await _talk()
+	await secs(1.0)
+	ok(is_instance_valid(M._van) and M._van.global_basis.y.y > 0.95, "the market van waits at the kerb")
+	P.enter_vehicle(M._van, true)
+	await secs(0.3)
+	ok(M.objective().type == "haul" and M.state.drops.size() == 2, "two drops are chosen", M.state)
+	keep = JSON.parse_string(JSON.stringify(M.to_dict()))
+	# ordinary driving with the real controls: pull away, cruise, brake to a stop
+	M._van.global_position = Vector3(-12.2, 0.4, 420)
+	M._van.linear_velocity = Vector3.ZERO
+	M._lv = Vector3.INF
+	await secs(1.0)
+	Input.action_press("fwd")
+	await secs(5.0)
+	var top: float = M._van.linear_velocity.length()
+	Input.action_release("fwd")
+	Input.action_press("back")
+	await until(func() -> bool: return M._van.linear_velocity.length() < 1.0, 6)
+	Input.action_release("back")
+	ok(top > 9.0 and float(M.state.cargo) > 90.0, "normal driving keeps the cargo safe", [top, M.state.cargo])
+	for q in 2:
+		if M.active != "cold_chain": break
+		M._van.global_position = M.target + Vector3.UP * 0.4
+		M._van.linear_velocity = Vector3.ZERO
+		M._lv = Vector3.INF
+		await secs(3.2)
+	ok(Game.done.has("cold_chain"), "Cold Chain completes", Game.money)
+	ok(M._givers.get("tomas") == "harbour_lights", "Tomas calls for the finale", M._givers)
+	P.exit_vehicle(true)
+	await main.enter_game({"pos": [-20, 0.2, 440], "mission": keep, "done": Game.done})
+	P = main.player
+	ok(M.active == "cold_chain" and M.objective().type == "enter" and is_instance_valid(M._van), "a saved delivery resumes at the van", M.step)
+	await secs(0.5)
+	P.enter_vehicle(M._van, true)
+	await secs(0.3)
+	M._van.global_position += Vector3.UP * 0.2
+	for q in 12:
+		if M.active == "": break
+		M._van.linear_velocity = Vector3(0, 0, 14.0 if q % 2 == 0 else 0.0)
+		await secs(0.12)
+	ok(M.active == "" and int(Game.done.cold_chain) == 1, "a rough ride ruins the cargo and fails the job")
+	if P.vehicle: P.exit_vehicle(true)
+	# harbour lights: failure, then success
+	Game.clock = 12.0
+	M.start("harbour_lights")
+	ok(Game.weather == "Fog" and Game.clock > 21.0, "the finale starts on a foggy night", Game.clock)
+	await _talk()
+	await secs(0.2)
+	await _to_target()
+	await _use()
+	await secs(0.2)
+	ok(M.state.lit.size() == 1, "a beacon lights up", M.state)
+	M.state.left_t = 0.05
+	await secs(0.4)
+	var on := 0
+	for b in W.beacons: if b.on: on += 1
+	ok(M.active == "" and on == 0 and not Game.lock_weather, "too late: beacons go dark, mission can be retried", on)
+	M.start("harbour_lights")
+	await _talk()
+	await secs(0.2)
+	for q in 5:
+		if M.objective().type != "beacons": break
+		await _to_target()
+		await _use()
+		await secs(0.2)
+	ok(M.talking and M.objective().type == "arrival", "five beacons bring the ship in")
+	await secs(14.5)
+	ok(W.ship.position.distance_to(Port.SHIP) < 0.1 and not P.frozen, "the Blue Heron is moored", W.ship.position)
+	await _to_target()
+	await _use()
+	await _talk()
+	ok(Game.done.has("harbour_lights") and W.beacons[4].on, "Harbour Lights completes and the port stays lit")
+	ok(M._givers.get("nadia") == "port_portrait" and M._givers.get("tomas") == "quay_sprint", "epilogue and sprint unlock", M._givers)
+	# port portrait
+	M.start("port_portrait")
+	await _talk()
+	for shot in 2:
+		var o: Dictionary = M.objective()
+		if shot == 1:
+			Game.clock = 14.0
+			await secs(0.2)
+			ok(M.target.distance_to(Missions.v3(o.wait_pos)) < 0.1, "daylight sends Kai to the bench first")
+			await _to_target()
+			await _use()
+			await secs(0.3)
+		P.teleport(Missions.v3(o.pos) + Vector3.UP * 0.1)
+		P.set_photo(true)
+		await secs(0.3)
+		var d := (Missions.v3(o.look) - P.cam.global_position).normalized()
+		P.yaw = atan2(d.x, d.z)
+		P.pitch = 0.0
+		for q in 4: await get_tree().process_frame
+		P.take_photo()
+		await secs(0.9)
+		if shot == 0: ok(M.step == 1, "a photo in the wrong direction is refused", M.step)
+		P.yaw = atan2(-d.x, -d.z)
+		P.pitch = asin(d.y)
+		for q in 4: await get_tree().process_frame
+		P.take_photo()
+		await secs(0.9)
+		P.set_photo(false)
+	ok(M.objective().type == "talk", "both port photos are accepted", M.step)
+	await _to_target()
+	await _use()
+	await _talk()
+	ok(Game.done.has("port_portrait"), "Port Portrait completes")
+	# quay sprint on foot, really running
+	M.start("quay_sprint")
+	await _talk()
+	P.teleport(Vector3(31, 0.2, 584))
+	Input.action_press("fwd")
+	Input.action_press("run")
+	var t := 0.0
+	while M.active == "quay_sprint" and t < 140.0:
+		var v: Vector3 = M.target - P.global_position
+		P.yaw = atan2(-v.x, -v.z)
+		await get_tree().physics_frame
+		t += 1.0 / 60.0
+	Input.action_release("fwd")
+	Input.action_release("run")
+	ok(Game.done.has("quay_sprint") and float(Game.stats.get("best_quay", 999.0)) < 85.0, "a full sprint beats the silver time", Game.stats.get("best_quay"))
+	ok(not Game.stats.has("race_best"), "foot and car records are kept apart")
+	M.start("quay_sprint")
+	await _talk()
+	M.state.t = 131.0
+	await secs(0.2)
+	ok(M.active == "", "the sprint fails when time runs out")

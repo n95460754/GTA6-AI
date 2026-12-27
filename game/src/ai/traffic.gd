@@ -74,7 +74,7 @@ func _neighbours(n: Vector2i) -> Array[Vector2i]:
 	var o: Array[Vector2i] = []
 	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 		var q: Vector2i = n + d
-		if q.x >= 0 and q.x < 5 and q.y >= 0 and q.y < 9: o.append(q)
+		if q.x >= 0 and q.x < 5 and q.y >= 0 and q.y < City.NJ: o.append(q)
 	return o
 
 func _pick_next(car: TrafficCar) -> void:
@@ -300,7 +300,7 @@ func _population() -> void:
 			c.driver = null
 	if cars.size() < target_count():
 		for tries in 6:
-			var n := Vector2i(randi() % 5, randi() % 9)
+			var n := Vector2i(randi() % 5, randi() % City.NJ)
 			var m: Vector2i = _neighbours(n).pick_random()
 			var s := randf_range(8.0, 55.0)
 			var dir := (City.node_pos(m.x, m.y) - City.node_pos(n.x, n.y)).normalized()
@@ -320,7 +320,7 @@ func _population() -> void:
 func _slot(i: int, j: int, side: int, q: int) -> Transform3D:
 	# kerbside spaces along the avenues
 	var x: float = City.AV[i] + side * 5.75
-	return Transform3D(Basis(Vector3.UP, 0.0 if side < 0 else PI), Vector3(x, 0.12, City.ST[j] + 21.0 + q * 8.2))
+	return Transform3D(Basis(Vector3.UP, PI if side < 0 else 0.0), Vector3(x, 0.12, City.ST[j] + 21.0 + q * 8.2))
 
 func _parking(at: Vector3, cam: Camera3D) -> void:
 	var limit := int(12 * float(Settings.v.density))
@@ -332,7 +332,7 @@ func _parking(at: Vector3, cam: Camera3D) -> void:
 			parked.erase(k)
 	if parked.size() >= limit: return
 	for i in 5:
-		for j in 8:
+		for j in City.NJ - 1:
 			var mid := Vector3(City.AV[i], 0, City.ST[j] + 50)
 			if mid.distance_to(at) > 160.0: continue
 			for q in 14:
@@ -368,7 +368,7 @@ func deliver_owned(kind: String, near: Vector3) -> Vehicle:
 	var best := Transform3D.IDENTITY
 	var bd := INF
 	for i in 5:
-		for j in 8:
+		for j in City.NJ - 1:
 			for side in [-1, 1]:
 				for q in 7:
 					var t := _slot(i, j, side, q)
