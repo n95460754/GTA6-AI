@@ -7,6 +7,8 @@ const PLACES := [
 	["Flamingo Avenue, night", Vector3(-107, 0.2, 40), 2.9, 21.5, "Clear"],
 	["Downtown", Vector3(-201, 0.2, -60), 2.6, 16.0, "Clear"],
 	["Port Halcyon", Vector3(8, 0.2, 425), 3.6, 17.0, "Clear"],
+	["Lantern Bridge", Vector3(118, 11.0, -92.4), -1.75, 18.9, "Clear"],
+	["Lantern Key", Vector3(474, 0.3, -86), -0.55, 16.0, "Clear"],
 	["Ocean Parade, storm", Vector3(-1, 0.2, 60), 2.9, 16.0, "Tropical storm"],
 ]
 

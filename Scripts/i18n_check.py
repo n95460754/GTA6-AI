@@ -11,10 +11,12 @@ for f in glob.glob("src/**/*.gd",recursive=True):
         S|={x for p in re.findall(r'\[\["W A S D.*?\]\]:',t) for x in re.findall(r', "([^"]+)"\]',p)}
     for m in re.findall(r'(?:for (?:o|c|q) in |const TIPS := |const APPS := |toast\.emit\()(\[.*\])',t): S|={x for x in re.findall(r'"([^"]*)"',m) if len(x)>3 and re.search(r"[a-z] ?[a-z]",x) and not re.fullmatch(r"[a-z_0-9]+",x)}
     if f.endswith("touch.gd"): S|=set(re.findall(r'\["(\w+)", \d',t))
-    if f.endswith("phone.gd"): S|=set(re.findall(r'"(?:Nadia|Rex|Marisol|Tomas)": "([^"]+)"',t))
+    if f.endswith("phone.gd"): S|=set(re.findall(r'"(?:Nadia|Rex|Marisol|Tomas|Iris)": "([^"]+)"',t))
     if f.endswith("peds.gd"): S|=set(re.findall(r'"([^"]+)"',t[t.index("const LINES"):t.index("class Ped")]))
     if f.endswith("city.gd"):
         for c in("AV_NAMES","ST_NAMES","DISTRICTS"): S|=set(re.findall(r'"([^"]+)"',re.search(c+r" := (\[.*?\])",t)[1]))
+    if f.endswith("key.gd"):
+        S|=set(re.findall(r'"([^"]+)"',re.search(r"ROADS := (\[.*?\])",t)[1]))|{"Lantern Beach"}|set(re.findall(r'^const (?:NAME|BRIDGE|BAY) := "([^"]+)"',t,re.M))
     if f.endswith("game.gd"): S|=set(re.findall(r'^\t"([^"]+)": +\[[\d.]',t,re.M))|set(re.findall(r'"(\w+day)"',t))
 for d in json.load(open("data/missions.json",encoding="utf8")).values():
     S|={d["title"],d["desc"]}|{o["text"] for o in d["optional"]}|{m[1] for m in d.get("messages",[])}

@@ -244,7 +244,7 @@ func _animate(hv: float, dt: float) -> void:
 	_step += hv * dt
 	if _step > (0.78 if hv < 2.6 else 1.55):
 		_step = 0.0
-		var sand := global_position.x > 9.0 and absf(global_position.z - City.PIER_Z) > 4.2
+		var sand := Key.is_sand(global_position)
 		Audio.at(("sand_%d" if sand else "step_%d") % (randi() % 4), global_position, -20.0 if crouched else (-11.0 if hv < 2.6 else -6.0))
 
 func teleport(p: Vector3, y := NAN) -> void:
@@ -270,6 +270,7 @@ func nearest_vehicle() -> Vehicle:
 	var bd := 4.4
 	for v in get_tree().get_nodes_in_group("vehicle"):
 		var d = global_position.distance_to(v.global_position) - v.spec.L * 0.28
+		if swimming and not v is Boat: continue
 		if d < bd and v.driver == null and not v.locked:
 			bd = d
 			best = v
@@ -282,7 +283,7 @@ func use_vehicle() -> void:
 		if v: enter_vehicle(v)
 
 func enter_vehicle(v: Vehicle, instant := false) -> void:
-	if vehicle or swimming or _busy or v.driver != null: return
+	if vehicle or (swimming and not v is Boat) or _busy or v.driver != null: return
 	set_photo(false)
 	_busy = true
 	_ghost = 0
@@ -292,7 +293,7 @@ func enter_vehicle(v: Vehicle, instant := false) -> void:
 		var was := v.global_position
 		var at := global_position
 		var tw := create_tween()
-		for p in door_path(v, at):
+		for p in ([v.global_transform * (v.seat.position - Vector3(0, 0.45, 0))] if v is Boat else door_path(v, at)):
 			var d: Vector3 = p - at
 			if d.length() > 0.05:
 				tw.tween_callback(func() -> void: rotation.y = atan2(-d.x, -d.z))
@@ -307,12 +308,14 @@ func enter_vehicle(v: Vehicle, instant := false) -> void:
 			_busy = false         # the car left or was taken while walking to it
 			_solid_again()
 			return
-		Audio.at("door", door)
+		if not v is Boat: Audio.at("door", door)
 	crouched = false
+	swimming = false
 	$Shape.shape.height = TALL
 	$Shape.position.y = TALL * 0.5
 	vehicle = v
 	v.driver = self
+	if v is Boat: Game.world.harbour.took(v)
 	v.sleeping = false
 	arm.add_excluded_object(v.get_rid())
 	human.reparent(v.seat, false)
@@ -364,12 +367,13 @@ func exit_vehicle(force := false) -> void:
 		if sp.intersect_shape(q, 1).is_empty():
 			spot = p
 			break
+	if v is Boat: spot = v.exit_spot($Shape.shape)
 	global_position = spot
 	velocity = Vector3.ZERO
 	rotation = Vector3(0, v.global_rotation.y, 0)
 	_solid_again()
 	reset_physics_interpolation()
-	Audio.at("door", spot)
+	if not v is Boat: Audio.at("door", spot)
 
 func _drive_input() -> void:
 	var iv := move_vec()
@@ -383,7 +387,8 @@ func _drive_input() -> void:
 		if Input.is_action_just_pressed("horn"): vehicle.honk()
 		if Input.is_action_just_pressed("lights"): vehicle.manual_lights = not vehicle.manual_lights
 		if Input.is_action_just_pressed("reset_car"): vehicle.recover()
-	Game.stats.driven += vehicle.linear_velocity.length() * get_physics_process_delta_time()
+	var log := "sailed" if vehicle is Boat else "driven"
+	Game.stats[log] = float(Game.stats.get(log, 0.0)) + vehicle.linear_velocity.length() * get_physics_process_delta_time()
 	global_position = vehicle.global_position
 var touch_brake := false
 

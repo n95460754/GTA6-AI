@@ -7,7 +7,8 @@ signal completed(id: String, reward: int)
 signal failed(id: String, reason: String)
 signal line_shown(who: String, text: String)
 
-const NPCS := {"nadia": Vector3(-22.4, 0.15, 25.0), "rex": Vector3(-128.4, 0.17, -131.5), "marisol": Vector3(-21.6, 0.15, 433.0), "tomas": Vector3(31.0, 0.15, 590.0)}
+const NPCS := {"nadia": Vector3(-22.4, 0.15, 25.0), "rex": Vector3(-128.4, 0.17, -131.5), "marisol": Vector3(-21.6, 0.15, 433.0), "tomas": Vector3(31.0, 0.15, 590.0), "iris": Key.IRIS}
+const FACING := {"iris": PI / 2}
 const FINALE := "harbour_lights"
 const DROPS := [["Sol & Salt", -15.0, 24.0], ["Halcyon Pier", -5.5, 140.0], ["Threadline", -115.0, 62.0], ["Central Plaza", -215.0, 52.0], ["Cypress Grove", -315.0, 152.0], ["Rex's Garage", -105.5, -128.0]]
 
@@ -125,7 +126,7 @@ func _clear() -> void:
 	_people.clear()
 
 func _place_npcs() -> void:
-	for who in NPCS: Game.world.peds.npc(who, NPCS[who], -PI / 2)
+	for who in NPCS: Game.world.peds.npc(who, NPCS[who], FACING.get(who, -PI / 2))
 
 func available(id: String) -> bool:
 	var d: Dictionary = DATA[id]
@@ -193,7 +194,9 @@ func _enter_step(restored: bool) -> void:
 			var p := v3(o.get("pos", DATA[active].pos))
 			target = p + Vector3(1.4, 0, 0)
 			_points.append(Game.world.add_interact(target, 2.4, tr(o.text), _talk, func() -> bool: return not talking))
-		"enter": if o.has("van"): _lend(o)
+		"enter":
+			if o.has("van"): _lend(o)
+			elif o.has("pos"): target = v3(o.pos)
 		"search":
 			if not state.has("open"):
 				state.open = []
@@ -410,7 +413,7 @@ func _talk() -> void:
 	Game.hud.hide_line()
 	Game.hud.cinema(false)
 	npc.play("idle")
-	npc.rotation.y = -PI / 2
+	npc.rotation.y = FACING.get(o.npc, -PI / 2)
 	P.cam.make_current()
 	P.yaw = P.rotation.y
 	P.pitch = -0.1
@@ -446,7 +449,7 @@ func _process(dt: float) -> void:
 				target = _van.global_position
 				target_r = 3.0
 				if P.vehicle == _van: _next()
-			elif P.vehicle: _next()
+			elif P.vehicle and P.vehicle is Boat == o.get("boat", false): _next()
 		"search": _scan(o, dt)
 		"haul": _haul(o, P, dt)
 		"beacons":
@@ -459,7 +462,7 @@ func _process(dt: float) -> void:
 			if target == Vector3.INF: _next()
 			elif state.left_t < 0.0: fail("The ship had to turn back")
 		"goto":
-			if _flat(P.global_position, target) < target_r and (P.vehicle or not o.get("vehicle", false)): _next()
+			if _flat(P.global_position, target) < target_r and (P.vehicle or not o.get("vehicle", false)) and (P.vehicle is Boat or not o.get("boat", false)): _next()
 		"photo": target = v3(o.pos) if _golden(o) else v3(o.wait_pos)
 		"warn":
 			target = Vector3.INF
@@ -479,7 +482,7 @@ func _process(dt: float) -> void:
 			target_r = 3.0 if foot else 7.0
 			if int(state.i) > 0: state.t += dt
 			if state.t > float(o.limit): fail("Out of time")
-			elif (P.vehicle == null if foot else P.vehicle != null) and _flat(P.global_position, target) < (3.2 if foot else 9.0):
+			elif (P.vehicle == null if foot else P.vehicle != null and P.vehicle is Boat == o.get("boat", false)) and _flat(P.global_position, target) < (3.2 if foot else 9.0):
 				state.i = int(state.i) + 1
 				Audio.ui("ui_ok", -4)
 				if int(state.i) >= o.points.size():
@@ -634,4 +637,4 @@ func _draw_marker() -> void:
 		var d := _flat(Game.player.global_position, t)
 		var h := clampf(d * 0.10, 1.6, 26.0)
 		_marker.scale = Vector3(minf(r, 7.0), h, minf(r, 7.0))
-		_marker.global_position = Vector3(t.x, City.ground_h(t) + h * 0.5, t.z)
+		_marker.global_position = Vector3(t.x, maxf(City.ground_h(t), City.SEA) + h * 0.5, t.z)

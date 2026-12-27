@@ -26,6 +26,7 @@ const SHOPS := ["Reef Records", "Palm & Pine", "Mango Mart", "Neon Noodles", "Ti
 static func beach_h(x: float, z: float) -> float:
 	if x < 9.0: return 0.0
 	var d := sin(z * 0.045) * 0.10 + sin(z * 0.017 + 1.3) * 0.12 + sin(x * 0.31 + z * 0.09) * 0.045
+	if x > 330.0: return Key.shore_h(x, z)
 	var y := 0.10
 	if x < 46.0: y = lerpf(0.05, 0.12, smoothstep(9.0, 20.0, x)) + d * smoothstep(9.0, 22.0, x)
 	elif x < SHORE + 16.0: y = lerpf(0.12, -2.0, smoothstep(46.0, SHORE + 16.0, x)) + d * (1.0 - smoothstep(46.0, 70.0, x))
@@ -33,25 +34,31 @@ static func beach_h(x: float, z: float) -> float:
 	# the harbour is dredged down to the foot of the quay
 	var port := smoothstep(404.0, 411.0, z) * (1.0 - smoothstep(610.0, 620.0, z))
 	if port > 0.0: y = lerpf(y, minf(y, -5.6), port)
+	# the bridge ramp sits in a shallow cut
+	if x < 46.0: y = lerpf(y, minf(y, -0.45), smoothstep(12.0, 8.2, absf(z - Key.BZ)))
 	return maxf(y, -16.0)
 
 static func ground_h(p: Vector3) -> float:
 	if p.x > -3.0 and p.x < Port.QUAY_X and p.z > Port.SOUTH and p.z < Port.NORTH: return 0.15
 	if p.x > 9.0:
-		return maxf(beach_h(p.x, p.z), pier_h(p))
-	if p.x > -3.0: return 0.15
+		var k := Key.ground_h(p)
+		return k if k > -90.0 else maxf(beach_h(p.x, p.z), pier_h(p))
+	if p.x > -3.0: return 0.15 if absf(p.z - Key.BZ) > HALF else 0.0
 	return 0.15 if not on_road(p) else 0.0
 
 static func pier_h(p: Vector3) -> float:
 	return 0.35 if absf(p.z - PIER_Z) < 4.0 and p.x < 128.0 else -99.0
 
 static func on_road(p: Vector3) -> bool:
+	if p.x > -3.0: return Key.on_road(p)
 	var ax := fposmod(p.x + 60.0, 100.0) - 50.0
 	var az := fposmod(p.z + 50.0, 100.0) - 50.0
 	return absf(ax) < HALF or absf(az) < HALF
 
 static func district(p: Vector3) -> String:
-	if Port.contains(p): return PORT
+	if Port.contains(p) and p.x < 130.0: return PORT
+	if p.x > 330.0: return Key.NAME
+	if p.x > 130.0 or Key.place(p) in [Key.BAY, Key.BRIDGE]: return Key.BAY
 	if p.x > -3.0: return "Halcyon Beach"
 	return DISTRICTS[clampi(int((-10.0 - p.x) / 100.0), 0, 3)]
 
@@ -61,7 +68,28 @@ static func street_name(p: Vector3) -> String:
 	var j := clampi(roundi((p.z + 400.0) / 100.0), 0, NJ - 1)
 	return AV_NAMES[i] if absf(p.x - AV[i]) < absf(p.z - ST[j]) else ST_NAMES[j]
 
-static func node_pos(i: int, j: int) -> Vector3: return Vector3(AV[i], 0, ST[j])
+## Name shown on the HUD: a street, the beach, the bay, the bridge or a road on the island.
+static func place(p: Vector3) -> String:
+	var k := Key.place(p)
+	if k != "": return k
+	return street_name(p) if p.x < 9.0 or Port.contains(p) else "Halcyon Beach"
+
+## Junction (i, j): columns 0 to 4 are the city grid, column 5 holds the junctions on Lantern Key.
+static func node_pos(i: int, j: int) -> Vector3: return Vector3(AV[i], 0, ST[j]) if i < 5 else Key.NODES[j]
+static func links(n: Vector2i) -> Array[Vector2i]:
+	var o: Array[Vector2i] = []
+	if n.x < 5:
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var q: Vector2i = n + d
+			if q.x >= 0 and q.x < 5 and q.y >= 0 and q.y < NJ: o.append(q)
+	for e in Key.EDGES:
+		var a := Key.GATE if e[0] < 0 else Vector2i(5, e[0])
+		var b := Vector2i(5, e[1])
+		if a == n: o.append(b)
+		elif b == n: o.append(a)
+	return o
+## Height of the carriageway: level everywhere except on the bridge.
+static func road_h(p: Vector3) -> float: return Key.deck_h(p.x) if p.x > Key.X0 and p.x < Key.X1 else 0.0
 static func nearest_node(p: Vector3) -> Vector2i:
 	return Vector2i(clampi(roundi((-10.0 - p.x) / 100.0), 0, 4), clampi(roundi((p.z + 400.0) / 100.0), 0, NJ - 1))
 
@@ -75,11 +103,15 @@ static func route(a: Vector3, b: Vector3) -> PackedVector3Array:
 				_astar.add_point(i * NJ + j, node_pos(i, j))
 				if j > 0: _astar.connect_points(i * NJ + j, i * NJ + j - 1)
 				if i > 0: _astar.connect_points(i * NJ + j, (i - 1) * NJ + j)
+		for j in Key.NODES.size(): _astar.add_point(5 * NJ + j, Key.NODES[j])
+		for e in Key.EDGES: _astar.connect_points(_key_id(e[0]), _key_id(e[1]))
 	var pa := _road_point(a)
 	var pb := _road_point(b)
 	var best := PackedVector3Array()
 	var bl := INF
-	if (absf(pa.x - pb.x) < 1.0 and on_axis(pa.x, true)) or (absf(pa.z - pb.z) < 1.0 and on_axis(pa.z, false)):
+	if _by_key(a) and _by_key(b):
+		if Key.nearest_edge(a)[0] == Key.nearest_edge(b)[0]: return PackedVector3Array([a, pa, pb, b])
+	elif (absf(pa.x - pb.x) < 1.0 and on_axis(pa.x, true)) or (absf(pa.z - pb.z) < 1.0 and on_axis(pa.z, false)):
 		return PackedVector3Array([a, pa, pb, b])
 	for n in _ends(pa):
 		for m in _ends(pb):
@@ -96,7 +128,11 @@ static func on_axis(v: float, av: bool) -> bool:
 		if absf(v - q) < 1.0: return true
 	return false
 
+static func _key_id(q: int) -> int: return Key.GATE.x * NJ + Key.GATE.y if q < 0 else 5 * NJ + q
+static func _by_key(p: Vector3) -> bool: return p.x > 300.0 or (p.x > -3.0 and Key.on_road(p))
+
 static func _road_point(p: Vector3) -> Vector3:
+	if _by_key(p): return Key.nearest_edge(p)[1]
 	var n := nearest_node(p)
 	var x: float = AV[n.x]
 	var z: float = ST[n.y]
@@ -104,6 +140,9 @@ static func _road_point(p: Vector3) -> Vector3:
 	return Vector3(clampf(p.x, -410, -10), 0, z)
 
 static func _ends(p: Vector3) -> Array:
+	if p.x > -3.0:
+		var e: Array = Key.EDGES[Key.nearest_edge(p)[0]]
+		return [_key_id(e[0]), _key_id(e[1])]
 	var i := clampf((-10.0 - p.x) / 100.0, 0, 4)
 	var j := clampf((p.z + 400.0) / 100.0, 0, NJ - 1)
 	var out := {}
@@ -597,14 +636,21 @@ static func waterfront(seg: int) -> MeshKit:
 	R.seed = 555 + seg
 	var z0 := -410.0 + seg * 102.5
 	var z1 := z0 + 102.5
-	var cz := (z0 + z1) / 2
-	k.wall("curb", Vector3(-3, 0, z0), Vector3.BACK, Vector3.UP, z1 - z0, 0.15, Color(0.84, 0.83, 0.8))
-	ground(k, "promenade", Vector3(3, 0.15, cz), 12, z1 - z0)
-	k.wall("curb", Vector3(9, -0.6, z1), Vector3.FORWARD, Vector3.UP, z1 - z0, 0.75, Color(0.9, 0.88, 0.84))
-	k.solid(Vector3(3, -0.35, cz), Vector3(12, 1, z1 - z0))
+	# the promenade opens for the road to the bridge
+	var cut := [Key.BZ - HALF, Key.BZ + HALF]
+	for part in [[z0, minf(z1, cut[0])], [maxf(z0, cut[1]), z1]] if z0 < cut[1] and z1 > cut[0] else [[z0, z1]]:
+		var a: float = part[0]
+		var b: float = part[1]
+		if b <= a: continue
+		k.wall("curb", Vector3(-3, 0, a), Vector3.BACK, Vector3.UP, b - a, 0.15, Color(0.84, 0.83, 0.8))
+		ground(k, "promenade", Vector3(3, 0.15, (a + b) / 2), 12, b - a)
+		k.wall("curb", Vector3(9, -0.6, b), Vector3.FORWARD, Vector3.UP, b - a, 0.75, Color(0.9, 0.88, 0.84))
+		k.solid(Vector3(3, -0.35, (a + b) / 2), Vector3(12, 1, b - a))
+		if b == cut[0]: k.wall("curb", Vector3(-3, 0, b), Vector3.RIGHT, Vector3.UP, 12, 0.15, Color(0.84, 0.83, 0.8))
+		if a == cut[1]: k.wall("curb", Vector3(9, 0, a), Vector3.LEFT, Vector3.UP, 12, 0.15, Color(0.84, 0.83, 0.8))
 	for q in 8:
 		var z := z0 + 6.4 + q * 12.8
-		if absf(z - PIER_Z) < 5.0: continue
+		if absf(z - PIER_Z) < 5.0 or absf(z - Key.BZ) < 13.0: continue
 		k.box("stucco", Vector3(8.7, 0.38, z), Vector3(0.45, 0.46, 9.0), Color(0.96, 0.92, 0.86))
 		k.solid(Vector3(8.7, 0.38, z), Vector3(0.45, 0.46, 9.0))
 		k.prop(["palm_a", "palm_b"][q % 2], Vector3(-1.6, 0.15, z), R.randf() * TAU, R.randf_range(0.95, 1.2))
@@ -619,7 +665,7 @@ static func waterfront(seg: int) -> MeshKit:
 			k.prop(["shrub_03", "shrub_04"][R.randi() % 2], Vector3(10.2, 0.05, z), R.randf() * TAU, 1.5)
 	for q in 13: # beach life
 		var p := Vector3(R.randf_range(22, 50), 0, R.randf_range(z0 + 4, z1 - 4))
-		if absf(p.z - PIER_Z) < 7.0 or absf(p.z - 40.0) < 6.0: continue
+		if absf(p.z - PIER_Z) < 7.0 or absf(p.z - 40.0) < 6.0 or absf(p.z - Key.BZ) < 12.0 or absf(p.z - Key.DOCKS[0].z) < 6.0: continue
 		p.y = beach_h(p.x, p.z)
 		var col: Color = [Color(0.92, 0.28, 0.32), Color(0.10, 0.52, 0.70), Color(0.98, 0.72, 0.20), Color(0.20, 0.62, 0.50)][R.randi() % 4]
 		umbrella(k, p, col, 1.45, 2.3)
@@ -628,6 +674,7 @@ static func waterfront(seg: int) -> MeshKit:
 		if q % 4 == 0: k.prop("boombox", p + Vector3(-1.0, 0.02, 0.2), 1.2, 0.8)
 	for q in 5:
 		var z := R.randf_range(z0, z1)
+		if absf(z - Key.BZ) < 13.0: continue
 		k.prop("palm_c" if q % 2 else "palm_a", Vector3(R.randf_range(13, 20), 0, z), R.randf() * TAU, R.randf_range(0.8, 1.1))
 	if seg % 2 == 0: _guard_tower(k, Vector3(44, beach_h(44, z0 + 40), z0 + 40), [Color(0.95, 0.45, 0.50), Color(0.30, 0.72, 0.74), Color(0.98, 0.80, 0.35), Color(0.55, 0.62, 0.90)][seg / 2 % 4])
 	return k

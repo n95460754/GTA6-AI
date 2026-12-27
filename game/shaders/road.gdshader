@@ -6,6 +6,7 @@ uniform sampler2D diff : source_color, repeat_enable, filter_linear_mipmap_aniso
 uniform sampler2D nor : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D arm : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
+uniform bool ribbon = false;    // free-standing road: UV holds (metres along, metres across)
 varying vec3 wp;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; TANGENT = vec3(1.0, 0.0, 0.0); BINORMAL = vec3(0.0, 0.0, -1.0); }
 float band(float x, float a, float b, float w) { return smoothstep(a - w, a + w, x) * (1.0 - smoothstep(b - w, b + w, x)); }
@@ -32,6 +33,7 @@ void fragment() {
 	if (abs(ax) < 7.0) m = paint(ax, az, w);
 	if (abs(az) < 7.0) m = max(m, paint(-az, ax, w));
 	if (abs(az) < 7.0 && abs(ax) < 7.0) m = vec2(0.0);
+	if (ribbon) { ax = UV.y; az = 100.0; float c = abs(UV.y); m = vec2(band(c, 0.07, 0.19, w), band(c, 5.9, 6.05, w)); }
 	float worn = smoothstep(0.30, 0.52, texture(noise_tex, p * 0.35).r * 0.6 + mid * 0.5);
 	a *= mix(0.74, 1.12, big) * vec3(0.94, 0.96, 1.0);
 	// tyre-polished tracks and oil in lane centres

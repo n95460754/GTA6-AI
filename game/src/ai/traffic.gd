@@ -39,8 +39,12 @@ class TrafficCar extends AnimatableBody3D:
 	func dir_in() -> Vector3: return (City.node_pos(b.x, b.y) - City.node_pos(a.x, a.y)).normalized()
 	func dir_out() -> Vector3: return (City.node_pos(c.x, c.y) - City.node_pos(b.x, b.y)).normalized()
 	func lane_start() -> Vector3: return City.node_pos(a.x, a.y) + dir_in() * 11.0 + right(dir_in()) * City.LANE
-	func lane_len() -> float: return 76.0
+	func lane_len() -> float: return City.node_pos(a.x, a.y).distance_to(City.node_pos(b.x, b.y)) - 24.0
 	func pt(q: float) -> Vector3:
+		var p := _flat(q)
+		p.y = City.road_h(p)
+		return p
+	func _flat(q: float) -> Vector3:
 		if not on_curve:
 			if q <= lane_len(): return lane_start() + dir_in() * q
 			return _curve(clampf((q - lane_len()) / maxf(curve_len, 1.0), 0.0, 1.0))
@@ -72,17 +76,14 @@ func target_count() -> int:
 	return int(26.0 * float(Settings.v.density) * hour_factor() * (0.75 if Game.wx[1] > 0.6 else 1.0))
 
 func _neighbours(n: Vector2i) -> Array[Vector2i]:
-	var o: Array[Vector2i] = []
-	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-		var q: Vector2i = n + d
-		if q.x >= 0 and q.x < 5 and q.y >= 0 and q.y < City.NJ: o.append(q)
-	return o
+	return City.links(n)
 
 func _pick_next(car: TrafficCar) -> void:
 	var o := _neighbours(car.b)
 	o.erase(car.a)
-	var straight := car.b * 2 - car.a
-	if straight in o and randf() < (0.82 if car.kind == "coastliner" else 0.55): car.c = straight
+	var straight := Vector2i(-1, -1)
+	for n in o: if (City.node_pos(n.x, n.y) - City.node_pos(car.b.x, car.b.y)).normalized().dot(car.dir_in()) > 0.9: straight = n
+	if straight.x >= 0 and randf() < (0.82 if car.kind == "coastliner" else 0.55): car.c = straight
 	else: car.c = o.pick_random()
 	car.measure()
 
@@ -132,6 +133,7 @@ func clear() -> void:
 	parked.clear()
 	if is_instance_valid(owned_car): owned_car.queue_free()
 	owned_car = null
+	Game.world.harbour.clear()
 
 func _place(car: TrafficCar) -> void:
 	# two-point placement: rear axle follows the front one, so long vehicles track naturally
@@ -151,6 +153,7 @@ func _physics_process(dt: float) -> void:
 	var pv: Vehicle = P.vehicle if P else null
 	if P and pv == null: obs.append([P.global_position, 0.75, Vector3.ZERO, null])
 	for v in get_tree().get_nodes_in_group("vehicle"):
+		if v is Boat: continue
 		if v.driver != null or v.linear_velocity.length() > 0.4 or City.on_road(v.global_position):
 			for q in [-0.3, 0.3]: obs.append([v.global_position + v.global_basis.z * v.spec.L * q, v.spec.W * 0.48, v.linear_velocity, null])
 	for q in Game.world.peds.crossing_positions(): obs.append([q, 0.9, Vector3.ZERO, null])
@@ -189,7 +192,7 @@ func _sense(car: TrafficCar, obs: Array) -> void:
 				var r: float = o[1] + car.spec.W * 0.5 + 0.22
 				var dx: float = o[0].x - p.x
 				var dz: float = o[0].z - p.z
-				if dx * dx + dz * dz < r * r and (o[0] - here).dot(fw) > 0.0:
+				if dx * dx + dz * dz < r * r and absf(o[0].y - p.y) < 3.0 and (o[0] - here).dot(fw) > 0.0:
 					var other: TrafficCar = o[3]
 					# two cars blocking each other: the one with more patience gives way
 					if other and other.v < 0.3 and car.stuck > 4.0 * car.patience and other.stuck < car.stuck and car.on_curve: continue
@@ -202,6 +205,16 @@ func _sense(car: TrafficCar, obs: Array) -> void:
 	if car.on_curve: return
 	# signals and junction courtesy
 	var to_line: float = car.lane_len() - half - 0.4 - car.s
+	if car.b.x > 4:                  # island junctions have no lights: whoever is nearer goes first
+		if to_line > -1.0 and to_line < 14.0 and City.links(car.b).size() > 2:
+			for k in cars:
+				if k == car or k.b != car.b or k.a == car.a: continue
+				var kl: float = k.lane_len() - k.spec.L * 0.5 - 0.4 - k.s
+				if (k.on_curve and k.s < k.curve_len * 0.8) or (not k.on_curve and k.v > 0.5 and kl < to_line and kl < 14.0):
+					if to_line - 0.2 < car.gap:
+						car.gap = maxf(0.05, to_line)
+						car.gap_v = 0.0
+		return
 	if to_line > -1.0 and to_line < 45.0:
 		var axis := 0 if absf(car.dir_in().z) > 0.5 else 1
 		var st: int = Game.world.signal_state(axis, (car.b.x + car.b.y) % 2)
@@ -211,7 +224,7 @@ func _sense(car: TrafficCar, obs: Array) -> void:
 			for k in cars:
 				if k == car: continue
 				if k.v < 2.0 and k.global_position.distance_to(exit) < half + k.spec.L * 0.5 + 1.0: hold = true
-				if car.turn() > 0.5 and k.a == car.b * 2 - car.a and k.b == car.b and not k.on_curve and k.turn() < 0.5 and k.lane_len() - k.s < 24.0 and k.v > 1.0: hold = true
+				if car.turn() > 0.5 and k.b == car.b and k.dir_in().dot(car.dir_in()) < -0.9 and not k.on_curve and k.turn() < 0.5 and k.lane_len() - k.s < 24.0 and k.v > 1.0: hold = true
 				if car.turn() > 0.5 and k.on_curve and k.b == car.b and k.dir_in().dot(car.dir_in()) < -0.5 and k.turn() < 0.5: hold = true
 		if hold and to_line - 0.2 < car.gap:
 			car.gap = maxf(0.05, to_line)
@@ -256,7 +269,7 @@ func _will_hit(car: TrafficCar, pv: Vehicle) -> bool:
 	var rel := pv.linear_velocity + car.global_basis.z * car.v
 	if rel.length() < 2.5: return false
 	var d := car.to_local(pv.global_position + rel * 0.06)
-	return absf(d.x) < (car.spec.W + pv.spec.W) * 0.5 + 0.35 and absf(d.z) < (car.spec.L + pv.spec.L) * 0.5 + 0.35
+	return absf(d.y) < 2.5 and absf(d.x) < (car.spec.W + pv.spec.W) * 0.5 + 0.35 and absf(d.z) < (car.spec.L + pv.spec.L) * 0.5 + 0.35
 
 ## Swaps a scripted car for a fully simulated one when the player is about to collide with it.
 func _promote(car: TrafficCar) -> void:
@@ -310,10 +323,17 @@ func _population() -> void:
 	if cars.size() < target_count():
 		for tries in 6:
 			var n := Vector2i(randi() % 5, randi() % City.NJ)
+			if at.x > 150.0 or (at.x > -80.0 and at.x < 150.0 and absf(at.z - Key.BZ) < 160.0 and tries < 2): n = Vector2i(5, randi() % Key.NODES.size())
 			var m: Vector2i = _neighbours(n).pick_random()
-			var s := randf_range(8.0, 55.0)
-			var dir := (City.node_pos(m.x, m.y) - City.node_pos(n.x, n.y)).normalized()
+			if n.x == 5 and randf() < 0.35: m = Key.GATE if n.y == 0 else m
+			if m == Key.GATE and n.x == 5 and randf() < 0.5:
+				m = n
+				n = Key.GATE
+			var gap := City.node_pos(m.x, m.y) - City.node_pos(n.x, n.y)
+			var s := randf_range(8.0, gap.length() - 45.0)
+			var dir := gap.normalized()
 			var p := City.node_pos(n.x, n.y) + dir * (11.0 + s) + TrafficCar.right(dir) * City.LANE
+			p.y = City.road_h(p)
 			var d := p.distance_to(at)
 			if d < 30.0 or d > FAR or (d < NEAR and cam.is_position_in_frustum(p + Vector3.UP)): continue
 			var free := true
@@ -362,6 +382,23 @@ func _parking(at: Vector3, cam: Camera3D) -> void:
 				v.reset_physics_interpolation()
 				parked[id] = v
 				return
+	var isle := Key.slots()
+	for q in isle.size():
+		var h := hash(Vector2i(q, 77))
+		var id := "key_%d" % q
+		var t: Transform3D = isle[q]
+		var d := t.origin.distance_to(at)
+		if h % 100 > 55 or parked.has(id) or d > 125.0 or (d < 70.0 and cam.is_position_in_frustum(t.origin) and not _first): continue
+		var ok := true
+		for v in get_tree().get_nodes_in_group("vehicle"):
+			if v.global_position.distance_to(t.origin) < 7.0: ok = false
+		if not ok: continue
+		var v := Vehicle.make(["mesa", "solano", "porter", "mesa"][h / 100 % 4], Vehicle.PAINTS[h / 700 % 10])
+		Game.world.add_child(v)
+		v.global_transform = t
+		v.reset_physics_interpolation()
+		parked[id] = v
+		return
 	_first = false
 var _first := true
 
@@ -406,4 +443,13 @@ func free_slot(near: Vector3, ignore: Vehicle = null) -> Transform3D:
 					if ok:
 						bd = d
 						best = t
+	for t in Key.slots():
+		var d := t.origin.distance_to(near)
+		if d > bd or d < 4.0: continue
+		var ok := true
+		for v in get_tree().get_nodes_in_group("vehicle"):
+			if v != ignore and v.global_position.distance_to(t.origin) < 6.5: ok = false
+		if ok:
+			bd = d
+			best = t
 	return best

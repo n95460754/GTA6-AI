@@ -43,6 +43,7 @@ static func setup() -> void:
 	img.generate_mipmaps()
 	noise = ImageTexture.create_from_image(img)
 	m.road = shaded("road", {"diff": tex("asphalt_02_diff"), "nor": tex("asphalt_02_nor"), "arm": tex("asphalt_02_arm"), "noise_tex": noise})
+	m.ribbon = shaded("road", {"diff": tex("asphalt_02_diff"), "nor": tex("asphalt_02_nor"), "arm": tex("asphalt_02_arm"), "noise_tex": noise, "ribbon": true})
 	m.sand = shaded("sand", {"diff": tex("coast_sand_01_diff"), "nor": tex("coast_sand_01_nor"), "arm": tex("coast_sand_01_arm"), "noise_tex": noise, "sea": City.SEA})
 	m.water = shaded("water", {"noise_tex": noise, "shore_x": City.SHORE, "sea": City.SEA})
 	m.pool = shaded("pool", {"noise_tex": noise})

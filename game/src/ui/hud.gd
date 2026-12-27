@@ -164,7 +164,7 @@ func _process(dt: float) -> void:
 	clock.text = Game.clock_text()
 	sub.text = "%s  ·  %s" % [tr(Game.day_name()), tr(Game.weather)]
 	money.text = "$%s" % Game.money
-	street.text = tr(City.street_name(P.global_position)) if P.global_position.x < 9.0 or Port.contains(P.global_position) else tr("Halcyon Beach")
+	street.text = tr(City.place(P.global_position))
 	district.text = tr(City.district(P.global_position))
 	energy.value = Game.energy
 	if ms.active != "":
@@ -180,18 +180,20 @@ func _process(dt: float) -> void:
 	var t := ""
 	if P.frozen or P._busy: pass
 	elif P.vehicle:
-		if P.vehicle.global_basis.y.y < 0.4: t = "[%s]  %s" % [key("reset_car"), tr("Flip the car")]
+		var ship := P.vehicle as Boat
+		if ship and (ship.aground or ship.global_basis.y.y < 0.4): t = "[%s]  %s" % [key("reset_car"), tr("Refloat the boat")]
+		elif P.vehicle.global_basis.y.y < 0.4: t = "[%s]  %s" % [key("reset_car"), tr("Flip the car")]
 	elif not P.current_interact.is_empty(): t = "[%s]  %s" % [key("interact"), tr(P.current_interact.label)]
 	else:
 		var v := P.nearest_vehicle()
-		if v and not P.swimming: t = "[%s]  %s %s" % [key("vehicle"), tr("Drive"), v.spec.name]
+		if v: t = "[%s]  %s %s" % [key("vehicle"), tr("Board") if v is Boat else tr("Drive"), v.spec.name]
 	_prompt_text = t
 	prompt.visible = t != ""
 	prompt_l.text = t
 	gauge.visible = P.vehicle != null
 	if P.vehicle:
 		speed.text = "%d" % P.vehicle.speed_kmh()
-		unit.text = "%s   %s" % [tr("km/h"), "R" if P.vehicle.gear == 0 else str(P.vehicle.gear)]
+		unit.text = "%s   %s" % [tr("km/h"), "R" if P.vehicle.gear == 0 else ("" if P.vehicle is Boat else str(P.vehicle.gear))]
 		car_name.text = P.vehicle.spec.name
 		gauge.queue_redraw()
 	if P.photo_mode: photo.queue_redraw()
@@ -247,7 +249,7 @@ func _draw_gauge() -> void:
 		var on := q / 24.0 < f
 		var c := UI.CORAL if q > 19 else UI.SAND
 		gauge.draw_rect(Rect2(4 + q * 8, 6 + (1.0 - q / 24.0) * 9.0, 5, 11 + q * 0.4), c if on else Color(0, 0, 0, 0.45))
-	for q in [[-1, 14.0, v._lamps.left.visible], [1, 40.0, v._lamps.right.visible]]:
+	for q in ([] if v is Boat else [[-1, 14.0, v._lamps.left.visible], [1, 40.0, v._lamps.right.visible]]):
 		var x: float = q[1]
 		gauge.draw_colored_polygon(PackedVector2Array([Vector2(x + 8 * q[0], 64), Vector2(x - 6 * q[0], 55), Vector2(x - 6 * q[0], 73)]), UI.SUN if q[2] else Color(0, 0, 0, 0.35))
 	gauge.draw_rect(Rect2(60, 146, 136, 4), Color(0, 0, 0, 0.5))
@@ -408,7 +410,7 @@ func open_map() -> void:
 	h.position = Vector2(44, 18)
 	c.add_child(h)
 	h.add_child(UI.label(tr("Vice Coast"), 26, UI.SAND, "Oswald_500"))
-	for q in [["!", UI.CORAL, "Mission"], ["G", UI.SUN, "Garage"], ["T", UI.TEAL, "Clothes"], ["R", Color(0.7, 0.8, 1.0), "Rest"], ["C", Color.WHITE, "Your car"]]:
+	for q in [["!", UI.CORAL, "Mission"], ["G", UI.SUN, "Garage"], ["T", UI.TEAL, "Clothes"], ["R", Color(0.7, 0.8, 1.0), "Rest"], ["C", Color.WHITE, "Your car"], ["B", Color(0.45, 0.78, 0.95), "Boats"]]:
 		h.add_child(UI.label("%s  %s" % [q[0], tr(q[2])], 14, q[1], "Inter_700"))
 	h.add_child(UI.label(tr("Click to set a waypoint"), 14, UI.MUTE))
 	var x := UI.button("✕", close)
@@ -457,7 +459,8 @@ func _progress(v: Control) -> void:
 		v.add_child(UI.label("%s   %s" % [tr(d.title), (tr("completed") + " ×%d" % n) if n else (tr("available") if open_ else tr("locked"))], 17, UI.TEAL if n else (UI.SAND if open_ else UI.MUTE)))
 	var best: float = Game.stats.get("race_best", 0.0)
 	var quay: float = Game.stats.get("best_quay", 0.0)
-	for q in [[tr("Postcards"), "%d / %d" % [Game.postcards.size(), World.POSTCARDS.size()]], [tr("Photos"), str(Game.photos)], [tr("On foot"), "%.1f km" % (Game.stats.walked / 1000.0)], [tr("Driven"), "%.1f km" % (Game.stats.driven / 1000.0)], [tr("Best race time"), Missions.clock(best) if best > 0.0 else "–"], [tr("Best quay sprint"), Missions.clock(quay) if quay > 0.0 else "–"]]:
+	var bay: float = Game.stats.get("best_bay", 0.0)
+	for q in [[tr("Postcards"), "%d / %d" % [Game.postcards.size(), World.POSTCARDS.size()]], [tr("Photos"), str(Game.photos)], [tr("On foot"), "%.1f km" % (Game.stats.walked / 1000.0)], [tr("Driven"), "%.1f km" % (Game.stats.driven / 1000.0)], [tr("At sea"), "%.1f km" % (float(Game.stats.get("sailed", 0.0)) / 1000.0)], [tr("Best race time"), Missions.clock(best) if best > 0.0 else "–"], [tr("Best quay sprint"), Missions.clock(quay) if quay > 0.0 else "–"], [tr("Best bay slalom"), Missions.clock(bay) if bay > 0.0 else "–"]]:
 		v.add_child(UI.label("%s:  %s" % q, 15, UI.MUTE))
 
 static func slot_text(s: String, d: Dictionary) -> String:

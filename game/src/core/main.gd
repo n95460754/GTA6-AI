@@ -180,6 +180,11 @@ func enter_game(data := {}) -> void:
 		ride = world.traffic.deliver_owned(saved.id, at, Transform3D(Basis(Vector3.UP, float(saved.yaw)), Vector3(saved.pos[0], saved.pos[1] + 0.08, saved.pos[2])))
 	else: world.traffic.deliver_owned(Game.owned[0], Vector3(-14, 0, 34) if fresh else at)
 	if ride and saved.get("inside", false): player.enter_vehicle(ride, true)
+	var left: Dictionary = data.get("boat", {})
+	if not left.is_empty():
+		var boat: Boat = world.harbour.restore(left)
+		if boat and left.get("inside", false): player.enter_vehicle(boat, true)
+	world.harbour.prewarm()
 	world.traffic.prewarm()
 	world.peds.prewarm(at)
 	world.missions.begin(data.get("mission", {}))

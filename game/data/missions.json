@@ -113,5 +113,31 @@
       ["Kai", "And how long did it take you?"],
       ["Tomas", "That is not the point. No wheels, only shoes. Go!"]]},
     {"type": "race", "foot": true, "record": "best_quay", "limit": 130, "silver": 85, "gold": 72, "text": "Run to every marker", "points": [[32, 574], [12, 550], [32, 526], [12, 502], [32, 476], [12, 452], [30, 426], [8, 470], [8, 530], [30, 580]]}
+  ]},
+"across_the_bay": {"title": "Across the Bay", "giver": "nadia", "pos": [-22.4, 0.15, 25.0], "yaw": -90, "reward": 240, "needs": ["first_light"], "desc": "Nadia has a box of rolls for a friend on Lantern Key. Take a boat from the dock on the beach.", "optional": [{"type": "no_damage", "min": 90, "text": "Keep the boat above 90%", "reward": 80}], "messages": [["Iris", "Kai, it's Iris. The bay is flat and my buoys are out. Bring a boat to my dock if you like going fast."]],
+  "objectives": [
+    {"type": "talk", "npc": "nadia", "text": "Talk to Nadia", "lines": [
+      ["Nadia", "See that island with the glowing tower? My friend Iris makes every lantern on it."],
+      ["Kai", "And she forgot to make breakfast."],
+      ["Nadia", "Three days in a row! Take her these rolls. The boats at the beach dock are for everybody."],
+      ["Kai", "I have never driven a boat."],
+      ["Nadia", "It's a car that never stops when you ask. Easy on the throttle near the dock."]]},
+    {"type": "enter", "boat": true, "pos": [100.0, 0.0, -34.0], "text": "Board a boat at the beach dock"},
+    {"type": "goto", "boat": true, "vehicle": true, "pos": [378.0, 0.0, -52.0], "r": 13.0, "text": "Sail to the dock on Lantern Key"},
+    {"type": "talk", "npc": "iris", "pos": [446.0, 0.15, -52.0], "text": "Bring the rolls to Iris", "lines": [
+      ["Iris", "You came by water! Nobody comes by water since they built the bridge."],
+      ["Kai", "Nadia's rolls. Still warm, mostly dry."],
+      ["Iris", "Mostly is perfect. Do you know why we hang lanterns on the bridge?"],
+      ["Kai", "So cars see the edge?"],
+      ["Iris", "So the people on the other side know somebody is awake here. Go and look at them tonight. Then come back, I need a fast pair of hands."]]}
+  ]},
+"bay_slalom": {"title": "Bay Slalom", "giver": "iris", "pos": [446.0, 0.15, -52.0], "yaw": 90, "reward": 170, "needs": ["across_the_bay"], "repeat": true, "desc": "A boat race around the bay and under the bridge. Beat 82 seconds for silver, 65 for gold.", "optional": [],
+  "objectives": [
+    {"type": "talk", "npc": "iris", "pos": [446.0, 0.15, -52.0], "text": "Talk to Iris", "lines": [
+      ["Iris", "Twelve marks, two passes under the bridge, back to my dock. I built the clock myself."],
+      ["Kai", "Is it accurate?"],
+      ["Iris", "It has never once been kind to anybody. Take a fast boat, not the fat one."]]},
+    {"type": "enter", "boat": true, "pos": [380.0, 0.0, -44.0], "text": "Board a boat"},
+    {"type": "race", "boat": true, "record": "best_bay", "limit": 140, "silver": 82, "gold": 65, "text": "Pass every mark", "points": [[350, -44], [300, 20], [240, 60], [200, 0], [225, -100], [250, -190], [310, -230], [290, -150], [235, -100], [260, -20], [330, -10], [352, -44]]}
   ]}
 }

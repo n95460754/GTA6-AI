@@ -116,7 +116,7 @@ func to_dict() -> Dictionary:
 		if o and not o.in_water and o.global_position.y > -2.0:
 			var q := o.global_position
 			car = {"id": o.id, "pos": [q.x, q.y, q.z], "yaw": o.global_rotation.y, "inside": player.vehicle == o}
-	return {"car": car, "car_health": car_health, "clock": clock, "day": day, "money": money, "inventory": inventory, "owned": owned, "done": done, "postcards": postcards, "outfit": outfit, "outfits": outfits,
+	return {"boat": world.harbour.to_dict() if world else {}, "car": car, "car_health": car_health, "clock": clock, "day": day, "money": money, "inventory": inventory, "owned": owned, "done": done, "postcards": postcards, "outfit": outfit, "outfits": outfits,
 		"photos": photos, "energy": energy, "stats": stats, "car_colors": car_colors, "inbox": inbox, "weather": weather, "pos": [p.x, p.y, p.z], "yaw": player.rotation.y, "mission": ms}
 
 func from_dict(d: Dictionary) -> void:
@@ -157,6 +157,7 @@ func shut_down(code := 0) -> void:
 	Human.drop_cache()
 	Vehicle._tpl.clear()
 	Vehicle._lamp_mesh.clear()
+	Boat._tex = null
 	Mats.m.clear()
 	Mats.props.clear()
 	Mats.noise = null

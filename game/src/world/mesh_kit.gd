@@ -6,6 +6,7 @@ var props: Array = []      ## [name, Transform3D]
 var signs: Array = []      ## [text, Transform3D, height, Color, script_font]
 var solids: Array = []     ## [Transform3D, size]
 var lamps: Array = []      ## Vector3 light positions
+var faces := PackedVector3Array()   ## triangles of sloped surfaces that need exact collision
 var xf := Transform3D.IDENTITY
 
 func _surf(m: String) -> Array:
@@ -43,6 +44,9 @@ func box(m: String, c: Vector3, z: Vector3, col := Color.WHITE, bottom := false,
 	xf = keep
 
 func solid(c: Vector3, size: Vector3) -> void: solids.append([xf * Transform3D(Basis.IDENTITY, c), size])
+## Collision for one quad, same corner order as quad().
+func face(a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
+	faces.append_array([xf * a, xf * d, xf * c, xf * a, xf * c, xf * b])
 func prop(n: String, p: Vector3, yaw := 0.0, sc := 1.0) -> void:
 	props.append([n, xf * Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * sc), p)])
 func sign_at(t: String, p: Vector3, yaw: float, h: float, col: Color, script := false) -> void:

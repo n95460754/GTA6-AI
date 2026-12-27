@@ -6,7 +6,8 @@ signal progress(p: float, what: String)
 const PROP_RANGE := {"palm_a": 620.0, "palm_b": 620.0, "palm_c": 460.0, "palm_fan": 620.0, "lamp": 330.0, "lamp_small": 200.0, "boat": 500.0, "covered_car": 180.0}
 const POSTCARDS := [Vector3(126, 1.3, 153), Vector3(48, 0.9, -170), Vector3(-148, 1.2, 250), Vector3(-290, 1.2, -328), Vector3(-398, 1.2, 388), Vector3(55, 0.6, 385), Vector3(-137, 1.2, -135),
 	Vector3(-290, 1.2, 72), Vector3(-360, 1.2, 60), Vector3(-56, 1.2, -225), Vector3(6, 1.2, -395), Vector3(-200, 1.2, 210),
-	Vector3(39.5, 1.2, 603), Vector3(-51, 1.2, 480), Vector3(-260, 1.2, 420), Vector3(-262, 1.2, 588)]
+	Vector3(39.5, 1.2, 603), Vector3(-51, 1.2, 480), Vector3(-260, 1.2, 420), Vector3(-262, 1.2, 588),
+	Vector3(225, 11.3, -92.2), Vector3(376, 1.2, -44), Vector3(676, 1.3, -92)]      # append only: saves store the index
 var env := Environment.new()
 var we := WorldEnvironment.new()
 var sun := DirectionalLight3D.new()
@@ -21,6 +22,7 @@ var interact: Array = []      ## {pos, r, label, fn, when}
 var cards := {}
 var traffic: Node3D
 var peds: Node3D
+var harbour: Node3D
 var missions: Node
 var time := 0.0
 var _flash := 0.0
@@ -47,6 +49,9 @@ func build() -> void:
 	for q in 8: jobs.append(City.waterfront.bind(q))
 	jobs.append(City.pier)
 	for q in 2: jobs.append(Port.quay.bind(q))
+	for q in 3: jobs.append(Key.bridge.bind(q))
+	for q in Key.DOCKS.size(): jobs.append(Key.dock.bind(q))
+	for q in 4: jobs.append(Key.island.bind(q))
 	jobs.append(Port.ship)
 	jobs.append(City.backdrop)
 	var out: Array = []
@@ -82,6 +87,9 @@ func build() -> void:
 	peds = preload("res://src/ai/peds.gd").new()
 	peds.name = "Peds"
 	add_child(peds)
+	harbour = preload("res://src/ai/harbour.gd").new()
+	harbour.name = "Harbour"
+	add_child(harbour)
 	missions = Missions.new()
 	missions.name = "Missions"
 	add_child(missions)
@@ -106,8 +114,15 @@ func _commit(k: MeshKit, collide: bool) -> Node3D:
 	mi.mesh = k.build(Mats.m)
 	mi.gi_mode = GeometryInstance3D.GI_MODE_STATIC
 	n.add_child(mi)
-	if collide and not k.solids.is_empty():
+	if collide and not (k.solids.is_empty() and k.faces.is_empty()):
 		var b := StaticBody3D.new()
+		if not k.faces.is_empty():
+			var fs := CollisionShape3D.new()
+			var cp := ConcavePolygonShape3D.new()
+			cp.set_faces(k.faces)
+			cp.backface_collision = true
+			fs.shape = cp
+			b.add_child(fs)
 		var ov := PackedVector3Array()
 		var oi := PackedInt32Array()
 		for s in k.solids:
@@ -246,6 +261,8 @@ func _terrain() -> void:
 	_grid(xs, _steps(-1500, -420, 24), City.beach_h, Mats.m.sand)
 	_grid(xs, _steps(420, 630, 7), City.beach_h, Mats.m.sand, true)
 	_grid(xs, _steps(630, 1500, 24), City.beach_h, Mats.m.sand)
+	# Lantern Key and the sea floor around it
+	for q in 2: for w in 2: _grid(_steps(330 + q * 230, 560 + q * 230, 3.6), _steps(-330 + w * 230, -100 + w * 230, 3.6), Key.shore_h, Mats.m.sand, true)
 	var nz := FastNoiseLite.new()
 	nz.frequency = 0.0022
 	nz.fractal_octaves = 4
@@ -262,9 +279,10 @@ func _terrain() -> void:
 	for q in City.ST: k.solid(Vector3(-419.5, 2, q), Vector3(1, 60, 100))
 	k.solid(Vector3(-200, 2, City.ZN + 2.0), Vector3(440, 60, 1))
 	k.solid(Vector3(-200, 2, -409.5), Vector3(440, 60, 1))
-	k.solid(Vector3(150, 2, 612), Vector3(300, 60, 1))
-	k.solid(Vector3(150, 2, -420), Vector3(300, 60, 1))
-	k.solid(Vector3(300, 2, 96), Vector3(1, 60, 1040))
+	k.solid(Vector3(450, 2, 612), Vector3(900, 60, 1))
+	k.solid(Vector3(450, 2, -420), Vector3(900, 60, 1))
+	k.solid(Vector3(SEA_END, 2, 96), Vector3(1, 60, 1040))
+	k.solid(Vector3(615, -17.05, 96), Vector3(572, 2, 1040))       # deep sea floor
 	for q in 75:
 		k.box("concrete", Vector3(-418.2, 0.42, -400 + q * 13.6), Vector3(0.5, 0.84, 9.5), Color(0.9, 0.9, 0.88))
 		if q < 32:
@@ -284,12 +302,18 @@ func _roads() -> void:
 	b.add_child(cs)
 	add_child(b)
 
+const SEA_END := 890.0      ## open sea ends here
+
 func _water() -> void:
 	var xs := PackedFloat32Array()
-	var x := 40.0
+	# fine around the camera, which the mesh follows, coarse towards the horizon
+	var x := 0.0
+	var side: Array[float] = []
 	while x < 2600.0:
-		xs.append(x)
-		x += 1.5 + maxf(0.0, x - 130.0) * 0.06
+		side.append(x)
+		x += 1.6 + maxf(0.0, x - 60.0) * 0.065
+	for q in range(side.size() - 1, 0, -1): if side[q] < 1000.0: xs.append(-side[q])
+	for q in side: xs.append(q)
 	var zs := PackedFloat32Array()
 	var z := 0.0
 	var half: Array[float] = []
@@ -470,6 +494,7 @@ func _process(dt: float) -> void:
 	if cam == null: return
 	var c := cam.global_position
 	ocean.position.z = snappedf(c.z, 1.7)
+	ocean.position.x = snappedf(maxf(c.x, 80.0), 1.6)
 	var inside = is_instance_valid(Game.player) and Game.player.inside_car()
 	rain.emitting = Game.wx[1] > 0.03
 	rain.global_position = c + Vector3(0, 11, 0) - cam.global_basis.z * 6.0
@@ -533,7 +558,7 @@ func _signals() -> void:
 		for j in City.NJ:
 			for d in [Vector3(0, 0, 1), Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(-1, 0, 0)]:
 				var from: Vector3 = City.node_pos(i, j) - d * 50.0
-				if from.x > -3.0 or from.x < -415.0 or from.z < City.ZS + 2.0 or from.z > City.ZN - 2.0: continue
+				if (from.x > -3.0 and j != Key.GATE.y) or from.x < -415.0 or from.z < City.ZS + 2.0 or from.z > City.ZN - 2.0: continue
 				var right: Vector3 = d.cross(Vector3.UP)
 				var p: Vector3 = City.node_pos(i, j) + d * 8.0 + right * 7.7
 				if p.x > -3.0: p.x = -2.4
@@ -597,6 +622,9 @@ func _poi() -> void:
 		Game.hud.fade_through()
 		Game.toast.emit("The harbour lights up"), func() -> bool: return Game.clock > 5.0 and Game.clock < 20.7)
 
+	for d in Key.DOCKS:              # climbing out of the water at the end of a dock
+		var out := signf(d.b - d.a)
+		add_interact(Vector3(d.b + out * 0.8, -1.2, d.z), 3.6, "Climb the ladder", func() -> void: Game.player.teleport(Vector3(d.b - out * 1.4, Key.DOCK_Y + 0.05, d.z), PI / 2 * out), func() -> bool: return Game.player.swimming)
 	for z in Port.LADDERS: add_interact(Vector3(Port.QUAY_X + 0.8, -0.9, z), 3.0, "Climb the ladder", func() -> void: Game.player.teleport(Vector3(Port.QUAY_X - 2.6, 0.2, z), PI / 2), func() -> bool: return Game.player.swimming)
 	# harbour beacons and the lighthouse lamp
 	for p in Port.BEACONS:

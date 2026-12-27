@@ -196,6 +196,12 @@ func _arrive(p: Ped) -> void:
 		"quay":
 			p.target = Vector3(randf_range(0, 16), 0.15, clampf(p.global_position.z + p.ring * randf_range(20, 60), 414, 588))
 			if p.target.z < 416.0 or p.target.z > 586.0: p.ring = -p.ring
+		"bridge":
+			p.ring = -p.ring
+			p.target = Vector3(436.0 if p.ring > 0 else 14.0, 0, p.global_position.z)
+		"key":
+			p.corner = posmod(p.corner + p.ring, 4)
+			p.target = Key.corner(p.corner) + Vector3(p.off, 0, p.off)
 		"pier":
 			p.ring = -p.ring
 			p.target = Vector3(122 if p.ring > 0 else 12, 0.35, City.PIER_Z + randf_range(-2.4, 1.0))
@@ -252,6 +258,8 @@ func spawn_near(at: Vector3, cam: Camera3D, hide: float) -> bool:
 		q.zone = p.zone
 		q.ring = 1 if randf() < 0.5 else -1
 		q.state = p.get("state", "walk")
+		q.corner = p.get("corner", 0)
+		if p.has("ring"): q.ring = p.ring
 		add_child(q)
 		q.global_position = pos
 		q.rotation.y = p.get("yaw", randf() * TAU)
@@ -285,6 +293,20 @@ func spawn_near(at: Vector3, cam: Camera3D, hide: float) -> bool:
 func _roll(at: Vector3) -> Dictionary:
 	var beach_ok: bool = Game.clock > 7.5 and Game.clock < 20.3 and Game.wx[1] < 0.1
 	var r := randf()
+	if at.x > 330.0:                 # Lantern Key
+		if beach_ok and r < 0.35:
+			var a := randf() * TAU
+			var dir := Vector3(cos(a), 0, sin(a))
+			var w := 100.0
+			while Key.edge(Key.MID.x + dir.x * w, Key.MID.z + dir.z * w) < 4.0: w += 1.0
+			var s := Key.MID + dir * (w + randf_range(0, 7))
+			if absf(s.z - Key.BZ) < 12.0 or absf(s.z - Key.DOCKS[1].z) < 5.0: return {}
+			return {"zone": "beach", "pos": Vector3(s.x, Key.shore_h(s.x, s.z), s.z), "state": "chat" if randf() < 0.6 else "stand", "anim": ["idle", "phone", "photo"].pick_random(), "yaw": randf() * TAU}
+		if r < 0.45 and Key.over_bridge(at) == false and at.x < 520.0: return _on_bridge(at)
+		var c := randi() % 4
+		var ring := 1 if randf() < 0.5 else -1
+		return {"zone": "key", "corner": c, "ring": ring, "pos": Key.corner(c).lerp(Key.corner(c + ring), randf_range(0.08, 0.92)), "state": "chat" if randf() < 0.14 else "walk"}
+	if at.x > 12.0 and absf(at.z - Key.BZ) < 70.0 and r < 0.30: return _on_bridge(at)
 	if at.x > -60.0 and at.z > 385.0 and r < 0.35 and Game.wx[1] < 0.3:
 		return {"zone": "quay", "pos": Vector3(randf_range(0, 16), 0.15, clampf(at.z + randf_range(-90, 90), 414, 588)), "state": ["walk", "walk", "chat", "stand"].pick_random(), "anim": ["phone", "idle", "photo"].pick_random()}
 	if at.x > -60.0 and at.z < 440.0 and r < 0.62:
@@ -312,13 +334,17 @@ func _roll(at: Vector3) -> Dictionary:
 	var e := corner_pos(b, posmod(c - ring, 4), 0.0)
 	return {"zone": "street", "pos": a.lerp(e, randf_range(0.1, 0.9)), "block": b, "corner": c, "ring": ring, "state": "chat" if randf() < 0.14 else "walk"}
 
+func _on_bridge(at: Vector3) -> Dictionary:
+	var x := clampf(at.x + randf_range(-95, 95), 14.0, 436.0)
+	return {"zone": "bridge", "pos": Vector3(x, Key.deck_h(x) + 0.15, Key.BZ + (7.75 if randf() < 0.5 else -7.75))}
+
 func prewarm(at: Vector3) -> void:
 	for q in target_count(): spawn_near(at, null, 0.0)
 
 ## Fixed story characters.
 func npc(who: String, pos: Vector3, yaw: float, anim := "idle") -> Human:
 	if npcs.has(who) and is_instance_valid(npcs[who]): npcs[who].queue_free()
-	var h := Human.make(who)
+	var h := Human.make({"iris": "ped06"}.get(who, who))
 	add_child(h)
 	h.global_position = pos
 	h.rotation.y = yaw

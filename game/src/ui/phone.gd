@@ -84,14 +84,14 @@ func open(app: String) -> void:
 				_text(l, tr(m[0]), 14, UI.SUN, "Inter_700")
 				_text(l, m[1])
 		"Contacts":
-			for c in [["Nadia", "Sol & Salt", City.CAFE], ["Rex", "Rex's Garage", City.GARAGE], ["Marisol", "Harbour office", Port.BOSS], ["Tomas", "Lighthouse", Missions.NPCS.tomas]]:
-				if c[0] in ["Marisol", "Tomas"] and not Game.done.has("storm_warning" if c[0] == "Marisol" else "lost_cargo"): continue
+			for c in [["Nadia", "Sol & Salt", City.CAFE], ["Rex", "Rex's Garage", City.GARAGE], ["Marisol", "Harbour office", Port.BOSS, "storm_warning"], ["Tomas", "Lighthouse", Missions.NPCS.tomas, "lost_cargo"], ["Iris", "Iris Lanterns", Key.IRIS, "across_the_bay"]]:
+				if c.size() > 3 and not Game.done.has(c[3]): continue      # met during that mission
 				_text(l, tr(c[0]), 18, UI.SAND, "Inter_700")
 				_text(l, tr(c[1]), 13, UI.MUTE)
 				l.add_child(UI.button(tr("Call"), func() -> void: _call(c[0])))
 				l.add_child(UI.button(tr("Directions"), func() -> void: _go(c[2])))
 		"Places":
-			for c in [["Sol & Salt", City.CAFE], ["Rex's Garage", City.GARAGE], ["Threadline", City.BOUTIQUE], ["Halcyon Pier", Vector3(12, 0, City.PIER_Z)], ["Central Plaza", Vector3(-251, 0, 50)], ["Cypress Grove", Vector3(-360, 0, 150)], ["Harbour office", Port.BOSS], ["Fish Market", Vector3(-219, 0, 430)], ["Lighthouse", Missions.NPCS.tomas]]:
+			for c in [["Sol & Salt", City.CAFE], ["Rex's Garage", City.GARAGE], ["Threadline", City.BOUTIQUE], ["Halcyon Pier", Vector3(12, 0, City.PIER_Z)], ["Central Plaza", Vector3(-251, 0, 50)], ["Cypress Grove", Vector3(-360, 0, 150)], ["Harbour office", Port.BOSS], ["Fish Market", Vector3(-219, 0, 430)], ["Lighthouse", Missions.NPCS.tomas], ["Boat dock", Vector3(48, 0, Key.DOCKS[0].z)], ["Lantern Key", Vector3(478, 0, Key.BZ)]]:
 				l.add_child(UI.button(tr(c[0]), func() -> void: _go(c[1])))
 			if ms.waypoint != Vector3.INF:
 				l.add_child(UI.button(tr("Clear waypoint"), func() -> void:
@@ -136,7 +136,7 @@ func open(app: String) -> void:
 
 func _call(who: String) -> void:
 	var a := Game.world.missions.active as String
-	var t := {"Nadia": "Coffee's hot, chairs are out. Come by whenever you like.", "Rex": "If it rattles, bring it in. If it doesn't, drive it harder.", "Marisol": "Harbour office. If it floats, it's my problem.", "Tomas": "Speak up! The gulls are louder than you."}
+	var t := {"Nadia": "Coffee's hot, chairs are out. Come by whenever you like.", "Rex": "If it rattles, bring it in. If it doesn't, drive it harder.", "Marisol": "Harbour office. If it floats, it's my problem.", "Tomas": "Speak up! The gulls are louder than you.", "Iris": "Can't talk, glue on both hands. Come over!"}
 	if a == "first_light": t.merge({"Nadia": "Golden hour starts around half past six. Don't be late!", "Rex": "Lens is on the bench. I'm not going anywhere."}, true)
 	elif a == "storm_warning": t.merge({"Nadia": "Get them off the sand first, talk later!", "Rex": "Staying indoors. You should too."}, true)
 	Audio.ui("notify", -8)
