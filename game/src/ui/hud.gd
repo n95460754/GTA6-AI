@@ -188,7 +188,8 @@ func _process(dt: float) -> void:
 		obj.text = ""
 		opt.text = ""
 	var t := ""
-	if P.frozen or P._busy: pass
+	if Game.world.fishing.on and not P.frozen: t = Game.world.fishing.text()
+	elif P.frozen or P._busy: pass
 	elif P.vehicle:
 		var ship := P.vehicle as Boat
 		if ship and (ship.aground or ship.global_basis.y.y < 0.4): t = "[%s]  %s" % [key("reset_car"), tr("Refloat the boat")]
@@ -475,7 +476,7 @@ func _progress(v: Control) -> void:
 	var best: float = Game.stats.get("race_best", 0.0)
 	var quay: float = Game.stats.get("best_quay", 0.0)
 	var bay: float = Game.stats.get("best_bay", 0.0)
-	for q in [[tr("Postcards"), "%d / %d" % [Game.postcards.size(), World.POSTCARDS.size()]], [tr("Photos"), str(Game.photos)], [tr("On foot"), "%.1f km" % (Game.stats.walked / 1000.0)], [tr("Driven"), "%.1f km" % (Game.stats.driven / 1000.0)], [tr("At sea"), "%.1f km" % (float(Game.stats.get("sailed", 0.0)) / 1000.0)], [tr("Best race time"), Missions.clock(best) if best > 0.0 else "–"], [tr("Best quay sprint"), Missions.clock(quay) if quay > 0.0 else "–"], [tr("Best bay slalom"), Missions.clock(bay) if bay > 0.0 else "–"]]:
+	for q in [[tr("Postcards"), "%d / %d" % [Game.postcards.size(), World.POSTCARDS.size()]], [tr("Photos"), str(Game.photos)], [tr("On foot"), "%.1f km" % (Game.stats.walked / 1000.0)], [tr("Driven"), "%.1f km" % (Game.stats.driven / 1000.0)], [tr("At sea"), "%.1f km" % (float(Game.stats.get("sailed", 0.0)) / 1000.0)], [tr("Fish caught"), str(int(Game.stats.get("fish", 0)))], [tr("Biggest fish"), "%.1f kg" % float(Game.stats.get("fish_best", 0.0))], [tr("Best race time"), Missions.clock(best) if best > 0.0 else "–"], [tr("Best quay sprint"), Missions.clock(quay) if quay > 0.0 else "–"], [tr("Best bay slalom"), Missions.clock(bay) if bay > 0.0 else "–"]]:
 		v.add_child(UI.label("%s:  %s" % q, 15, UI.MUTE))
 
 static func slot_text(s: String, d: Dictionary) -> String:

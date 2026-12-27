@@ -613,7 +613,7 @@ func _process(dt: float) -> void:
 			_find_interact()
 			return
 		if cam_mode == 1: dist = 2.0
-		if human.current == "run": fov += 4.0
+		if human.current in ["run", "sprint"]: fov += 4.0 if human.current == "run" else 6.0
 	var k := 1.0 - exp(-(22.0 if body else 16.0) * dt)
 	pivot.global_position = target if pivot.global_position.distance_to(target) > 6.0 else pivot.global_position.lerp(target, k)
 	_shake = move_toward(_shake, 0.0, dt * 1.2)

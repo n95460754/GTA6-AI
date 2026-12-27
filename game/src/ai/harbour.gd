@@ -17,6 +17,19 @@ func _ready() -> void:
 	berths = Key.berths()
 	boats.resize(berths.size())
 	for q in LAPS.size(): _sailor(q)
+	for d in Key.DOCKS: Game.world.add_interact(Vector3(d.a + signf(d.b - d.a) * 10.0, Key.DOCK_Y, d.z), 1.6, "Repaint your boat ($30)", repaint, func() -> bool: return can_paint())
+
+## The boat used last, tied up or drifting close to the paint locker on the dock.
+func can_paint() -> bool:
+	return is_instance_valid(used) and used.driver == null and used.global_position.distance_to(Game.player.global_position) < 90.0
+
+func repaint() -> void:
+	if not can_paint() or not Game.pay(-30): return
+	var n := 0
+	for q in TINTS.size(): if TINTS[q].is_equal_approx(used.paint): n = q + 1
+	used.set_paint(TINTS[n % TINTS.size()])
+	Audio.at("door", used.global_position, -14.0, 1.6)
+	Game.toast.emit("Fresh paint on the hull")
 
 func clear() -> void:
 	for q in boats.size():

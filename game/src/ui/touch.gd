@@ -95,6 +95,10 @@ func _up(i: int) -> void:
 
 func _press(id: String, on: bool) -> void:
 	var P: Player = Game.player
+	if Game.world.fishing.on and id in ["use", "enter"]:
+		if id == "use": Game.world.fishing.touch = on
+		elif on: Game.world.fishing.stop()
+		return
 	match id:
 		"gas", "brake":
 			if on: Input.action_press(id)
