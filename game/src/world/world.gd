@@ -102,6 +102,13 @@ func build() -> void:
 	interiors.name = "Interiors"
 	add_child(interiors)
 	interiors.setup(rooms)
+	aftermath = Aftermath.new()
+	aftermath.name = "Aftermath"
+	add_child(aftermath)
+	fishing = Fishing.new()
+	fishing.name = "Fishing"
+	add_child(fishing)
+	fishing.setup()
 	missions = Missions.new()
 	missions.name = "Missions"
 	add_child(missions)
@@ -722,6 +729,8 @@ var ship: Node3D
 var cabs: Cabs
 var rooms: Array = []        ## walk-in rooms collected while building
 var interiors: Interiors
+var fishing: Fishing
+var aftermath: Aftermath
 var doors: Array = []        ## shop doors people can use, see MeshKit.doors
 var beacons: Array = []
 var beam: SpotLight3D

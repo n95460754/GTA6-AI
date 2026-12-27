@@ -162,6 +162,7 @@ func shut_down(code := 0) -> void:
 	Boat._tex = null
 	Rescue.drop_cache()
 	CarDoor.drop_cache()
+	Peds.drop_cache()
 	Mats.m.clear()
 	Mats.props.clear()
 	Mats.noise = null

@@ -733,6 +733,7 @@ func _complete() -> void:
 	if again: sum = sum / 4
 	Game.done[id] = int(Game.done.get(id, 0)) + 1
 	if state.has("choice"): Game.choices[id] = state.choice
+	Game.world.aftermath.apply(Game.choices.get("high_water", ""))
 	_run += 1
 	active = ""
 	_place_npcs()

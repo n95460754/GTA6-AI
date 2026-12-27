@@ -50,6 +50,7 @@ func _ready() -> void:
 		if g in ["j", "all"]: await _j()
 		if g in ["k", "all"]: await _k()
 		if g in ["l", "all"]: await _l()
+		if g in ["m", "all"]: await _m()
 	for s in Saves.SLOTS:
 		for x in ["", ".bak"]:
 			if had.get(s + x, false) == false and FileAccess.file_exists(Saves._path(s) + x): DirAccess.remove_absolute(Saves._path(s) + x)
@@ -2004,5 +2005,162 @@ func _l() -> void:
 	v.target = v.door[2][v.leg]
 	var out := await until(func() -> bool: return is_instance_valid(v) and v.state in ["leave", "walk"], 40.0)
 	ok(out and I.at(v.global_position).is_empty(), "visitors look around and walk out through the door", v.state if is_instance_valid(v) else "gone")
+
+# ------------------------------------------------ m: 0.6.0 fishing, traces of the decision, everyday life of the crowd
+func _m() -> void:
+	await _game()
+	_empty_streets()
+	Game.lock_weather = true
+	Game.set_weather("Clear", true)
+	Game.clock = 12.0
+	var F: Fishing = W.fishing
+	var bad := []
+	for s in Fishing.SPOTS:
+		P.teleport(s[0] + Vector3.UP * 0.1, s[1])
+		await secs(0.3)
+		var over: Vector3 = s[0] - Basis(Vector3.UP, s[1]).z * 7.5
+		if P.current_interact.get("label", "") != "Fish here" or absf(P.global_position.y - s[0].y) > 0.1 or over.x > 9.0 and City.beach_h(over.x, over.z) > City.SEA - 0.3 and over.x < 330.0 and absf(over.z - City.PIER_Z) > 5.0: bad.append([s, P.current_interact.get("label", ""), P.global_position])
+	ok(bad.is_empty(), "five places to fish, each above water", bad)
+	P.do_interact()
+	ok(F.on and P._busy and F.state == "cast", "casting starts at the water")
+	ok(await until(func() -> bool: return F.state == "wait", 2.0), "the float lands")
+	F._t = -0.05
+	ok(await until(func() -> bool: return F.state == "bite", 1.0) and F.fish.size() == 3, "something bites", F.fish)
+	await secs(1.7)
+	ok(F.state in ["cast", "wait"], "a slow angler loses it", F.state)
+	var reel := func(f: Array, careful: bool) -> String:
+		F.state = "bite"
+		F._t = 0.0
+		F.fish = f
+		F.touch = false
+		await get_tree().process_frame
+		await get_tree().process_frame
+		F.touch = true
+		await get_tree().process_frame
+		await get_tree().process_frame
+		if F.state != "fight": return "no fight " + F.state
+		var t := 0.0
+		while F.state == "fight" and t < 60.0:
+			if careful: F.touch = F.tension < (0.45 if not F.touch else 0.78)
+			await get_tree().process_frame
+			t += get_process_delta_time()
+		F.touch = false
+		return F.state
+	ok(await reel.call(["Painted grouper", 8.0, 64], false) == "cast", "pulling a big fish without pause breaks the line")
+	ok(await reel.call(["Painted grouper", 8.0, 64], true) == "land", "giving line lands even the biggest")
+	ok(Game.stats.cooler == 1 and Game.stats.cooler_value == 64 and Game.stats.fish == 1 and Game.stats.fish_best == 8.0, "the catch goes into the cool box", Game.stats)
+	ok(await reel.call(["Old boot", 0.7, 0], true) == "land" and Game.stats.cooler == 1, "a boot does not")
+	P.touch_move = Vector2(0, 1)
+	await secs(0.2)
+	P.touch_move = Vector2.ZERO
+	ok(not F.on and not P._busy and not is_instance_valid(F._bar), "walking away ends it")
+	var text := JSON.stringify(Game.to_dict())
+	ok(JSON.parse_string(text).stats.cooler_value == 64, "the cool box is saved")
+	P.teleport(Fishing.MARKET + Vector3.UP * 0.1)
+	await secs(0.4)
+	var money := Game.money
+	ok(P.current_interact.get("label", "") == "Sell your catch", "the fish market buys it", P.current_interact.get("label", ""))
+	P.do_interact()
+	await secs(0.3)
+	ok(Game.money == money + 64 and Game.stats.cooler == 0 and P.current_interact.get("label", "") != "Sell your catch", "once")
+	var seen := {}
+	Game.clock = 23.0
+	for q in 400: seen[F.pick()[0]] = true
+	ok(seen.has("Moon bonefish") and not seen.has("Storm jack"), "night brings other fish than rain", seen.keys())
+	# a new colour for the boat
+	var B: Node = W.harbour
+	Game.money = 100
+	B.used = B.launch("skimmer", B.berths[0][0], B.TINTS[2])
+	P.teleport(Vector3(58.0, 0.1, -34.0))
+	await secs(0.4)
+	ok(P.current_interact.get("label", "") == "Repaint your boat ($30)", "the dock has a paint locker", P.current_interact.get("label", ""))
+	P.do_interact()
+	await secs(0.2)
+	var hull: Dictionary = JSON.parse_string(JSON.stringify(B.to_dict()))
+	ok(B.used.paint == B.TINTS[3] and Game.money == 70 and absf(hull.color[2] - B.TINTS[3].b) < 0.001, "the boat is repainted and the colour saved", hull)
+	# the decision leaves traces
+	Game.clock = 12.0
+	var A: Aftermath = W.aftermath
+	var acts: int = W.interact.size()
+	ok(A.way == "" and A._parts.is_empty(), "nothing before the decision")
+	A.apply("press")
+	ok(A._parts.size() >= 5 and A.guests.size() == 4, "publishing: newspaper stands, banners, full tables")
+	bad = []
+	for g in A.guests: if not _free_spot(g.global_position): bad.append(g.global_position)
+	for g in Aftermath.STANDS: if City.on_road(g): bad.append(g)
+	ok(bad.is_empty(), "guests and stands stand clear", bad)
+	A.apply("deal")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	ok(A.guests.is_empty() and W.interact.size() == acts + 1, "the deal replaces it with a gate")
+	var walk := func(x: float, to: float) -> bool:
+		P.teleport(Vector3(x, 0.1, Key.DOCKS[1].z), PI / 2 * signf(x - to))
+		P.yaw = PI / 2 * signf(x - to)
+		P.touch_move = Vector2(0, -1)
+		var r: bool = await until(func() -> bool: return (P.global_position.x - to) * signf(x - to) < 0.0, 5.0)
+		P.touch_move = Vector2.ZERO
+		return r
+	ok(not await walk.call(440.0, 430.0), "the gate stops Kai", P.global_position)
+	await secs(0.3)
+	ok(P.current_interact.get("label", "") == "Open the gate", "it can be opened")
+	P.do_interact()
+	await secs(0.8)
+	ok(await walk.call(436.0, 430.0), "and walked through", P.global_position)
+	ok(await until(func() -> bool: return A.gate == 0.0, 9.0), "it falls shut behind him")
+	await secs(0.2)
+	P.teleport(Vector3(431.8, 0.1, Key.DOCKS[1].z), -PI / 2)
+	await secs(0.3)
+	P.do_interact()
+	await secs(0.8)
+	ok(await walk.call(431.0, 437.0), "nobody is locked out on the dock", P.global_position)
+	A.apply("")
+	ok(A._parts.is_empty() and W.interact.size() == acts, "a new game clears the traces")
+	# a day in the city
+	ok(Peds.day_part(8.0, 0) == "rush" and Peds.day_part(8.0, 5) == "day" and Peds.day_part(13.0, 2) == "lunch" and Peds.day_part(20.0, 2) == "evening" and Peds.day_part(3.0, 2) == "night", "the day has its phases, weekends have no rush hour")
+	var D: Peds = W.peds
+	var busy := func(h: float) -> int:
+		Game.clock = h
+		var n := 0
+		for q in 400: n += int(D._mood() == "busy")
+		return n
+	var rush: int = busy.call(8.0)
+	var late: int = busy.call(20.0)
+	ok(rush > late * 4, "mornings are hurried, evenings are not", [rush, late])
+	Game.clock = 12.0
+	P.teleport(Vector3(-112, 0.2, 40))
+	D.max_override = 40
+	for q in 80: if D.list.size() < 40: D.spawn_near(P.global_position, null, 0.0)
+	Game.set_weather("Heavy rain", true)
+	await secs(1.0)
+	var up := 0
+	bad = []
+	for p in D.list:
+		if p.brolly and p.brolly.visible:
+			up += 1
+			var hand: float = p.human.bone_pos("hand_r").y - p.global_position.y
+			if hand < 0.9 or hand > 1.6: bad.append([p.state, hand])
+	ok(up >= 8 and bad.is_empty(), "umbrellas go up in the rain, held in the hand", [up, D.list.size(), bad])
+	Game.set_weather("Clear", true)
+	await secs(0.4)
+	ok(D.list.all(func(p: Node3D) -> bool: return p.brolly == null or not p.brolly.visible), "and down again")
+	# the square grid finds exactly the neighbours the full search found
+	bad = []
+	for p in D.list:
+		if p.state == "inside": continue
+		for o in D.list:
+			if o == p or o.state == "inside" or p.global_position.distance_to(o.global_position) >= 1.25: continue
+			var c := Peds._cell(p.global_position) - Peds._cell(o.global_position)
+			if absi(c.x) > 1 or absi(c.y) > 1: bad.append([c])
+	ok(bad.is_empty(), "nobody close is overlooked when people avoid each other")
+
+func _free_spot(p: Vector3) -> bool:
+	var q := PhysicsShapeQueryParameters3D.new()
+	var s := CapsuleShape3D.new()
+	s.radius = 0.2
+	s.height = 1.4
+	q.shape = s
+	q.transform.origin = p + Vector3.UP * 0.95
+	q.collision_mask = 1
+	return W.get_world_3d().direct_space_state.intersect_shape(q).is_empty()
 
 func get_world_3d_hit(a: Vector3, b: Vector3) -> Dictionary: return W.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, 1))

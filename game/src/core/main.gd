@@ -191,6 +191,7 @@ func enter_game(data := {}) -> void:
 		var boat: Boat = world.harbour.restore(left)
 		if boat and left.get("inside", false): player.enter_vehicle(boat, true)
 	world.harbour.prewarm()
+	world.aftermath.apply(Game.choices.get("high_water", ""))
 	world.traffic.prewarm()
 	world.peds.prewarm(at)
 	world.missions.begin(data.get("mission", {}))

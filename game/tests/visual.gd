@@ -81,6 +81,15 @@ const DEF := {
 	"in_home": {"room": "home", "clock": 9.0},
 	"home_out": {"pos": [-322, 0.2, 116], "yaw": 2.0, "clock": 15.0},
 	"deckview": {"pos": [-241.0, 192.7, 56], "yaw": -1.2, "clock": 18.4},
+	"rainwalk": {"pos": [-119.2, 0.2, 62], "yaw": 0.0, "clock": 12.5, "wet": 1, "crowd": 1},
+	"press1": {"pos": [0.5, 0.2, 37], "yaw": 0.9, "clock": 10.0, "way": "press"},
+	"press2": {"pos": [443, 0.2, -44], "yaw": 1.57, "clock": 19.2, "way": "press"},
+	"deal1": {"pos": [441, 0.2, -43.6], "yaw": 1.57, "clock": 10.0, "way": "deal"},
+	"deal2": {"pos": [2, 0.2, 570], "yaw": -2.3, "clock": 10.0, "way": "deal"},
+	"deal3": {"pos": [-10, 0.2, 22], "yaw": 1.57, "clock": 10.0, "way": "deal"},
+	"fishwait": {"pos": [80, 0.4, 153.1], "yaw": 3.14, "clock": 18.6, "fish": "wait"},
+	"fishfight": {"pos": [126.7, 0.4, 147.4], "yaw": -1.57, "clock": 17.6, "fish": "fight"},
+	"fishland": {"pos": [107.2, 0.1, -34], "yaw": -1.57, "clock": 10.0, "fish": "land"},
 	"sprint": {"pos": [3, 0.2, 40], "yaw": 2.2, "clock": 16.5, "sprint": true},
 	"touch": {"pos": [3, 0.2, 24], "yaw": 1.571, "clock": 17.2, "touch": true},
 }
@@ -205,6 +214,36 @@ func _shot(main: Node, n: String, d: Dictionary, a: Dictionary) -> void:
 			s2.lat = 1.75
 			s1.lat = -1.2
 			s2.lat_to = 1.75
+		Game.world.aftermath.apply(d.get("way", ""))
+		if d.has("wet"): Game.set_weather("Heavy rain", true)
+		if d.has("crowd"):
+			Game.world.peds.max_override = 26
+			for q in 9:
+				var w: Node3D = Game.world.peds._make("ped0%d" % (q + 1))
+				Game.world.peds.add_child(w)
+				w.block = Vector2i(1, 4)
+				w.corner = 0
+				w.target = Peds.corner_pos(w.block, 0 if q % 2 else 3, w.off)
+				w.global_position = Vector3(-119.6 - (q % 3) * 0.9, 0.15, 57.0 - q * 1.7)
+				if not w.brolly and q != 4: Game.world.peds._give_umbrella(w)
+				if q % 3 == 0: Game.world.peds._give_bag(w)
+				Game.world.peds.list.append(w)
+		if d.has("fish"):
+			var F: Fishing = Game.world.fishing
+			for s in Fishing.SPOTS: if P.global_position.distance_to(s[0]) < 1.0: F.start(s)
+			F.fish = ["Painted grouper", 4.2, 34]
+			F.state = d.fish
+			F.tension = 0.62
+			F.progress = 0.5
+			F._t = 0.6 if d.fish == "land" else -20.0
+			P.human.play("reel" if d.fish == "fight" else "fish")
+			if d.fish == "fight": F._show_bar()
+			if d.fish == "land":
+				F._catch = F._fish_model()
+				F.add_child(F._catch)
+			F.set_process(false)
+			F._draw_line(P)
+			P.yaw += 0.55
 		if d.has("rider"):
 			var h := Human.make("ped06")
 			Game.world.add_child(h)
@@ -216,7 +255,9 @@ func _shot(main: Node, n: String, d: Dictionary, a: Dictionary) -> void:
 	if n != "talk" and is_instance_valid(main.hud) and is_instance_valid(main.hud._banner): main.hud._banner.queue_free()
 	var t0 := Time.get_ticks_msec()
 	var N := int(a.frames)
-	for q in N: await RenderingServer.frame_post_draw
+	for q in N:
+		await RenderingServer.frame_post_draw
+		if d.has("fish"): Game.world.fishing._draw_line(main.player)
 	if d.has("signal"):          # wait for the lit half of the blink
 		for q in 12:
 			await RenderingServer.frame_post_draw
@@ -225,6 +266,9 @@ func _shot(main: Node, n: String, d: Dictionary, a: Dictionary) -> void:
 	var ms := (Time.get_ticks_msec() - t0) / float(N)
 	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [a.out, n])
 	print("SHOT %s %.0f ms/frame draws=%d prims=%d" % [n, ms, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
+	if d.has("fish"):
+		Game.world.fishing.set_process(true)
+		Game.world.fishing.stop()
 	if d.has("menu_ui"): main.menu.home()
 	if d.has("talk") or d.has("mission"):
 		Game.world.missions.talking = false

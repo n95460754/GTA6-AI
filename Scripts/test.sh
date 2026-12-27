@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Runs the automated checks. Usage: Scripts/test.sh [a b c d e f g h i j k l stress]   (default: all, in parallel)
+# Runs the automated checks. Usage: Scripts/test.sh [a b c d e f g h i j k l m stress]   (default: all, in parallel)
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 need_godot
 [ "${SKIP_IMPORT:-0}" = 1 ] || import_assets
-sets=("$@"); [ ${#sets[@]} -gt 0 ] || sets=(a b c d e f g h i j k l stress)
+sets=("$@"); [ ${#sets[@]} -gt 0 ] || sets=(a b c d e f g h i j k l m stress)
 logs="$(mktemp -d)"
 one() {
 	local s="$1" log="$logs/$1.log" code=0
