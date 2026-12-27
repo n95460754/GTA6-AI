@@ -1,0 +1,322 @@
+extends Node3D
+## Pedestrians: sidewalk routes, signal-aware crossings, chats, beach life, weather and danger reactions.
+const LINES := {"calm": ["Beautiful evening, isn't it?", "I love this street.", "Take it easy!"], "grumpy": ["Watch it!", "Do you mind?", "Personal space, please!"],
+	"cheerful": ["Hey there!", "Great shirt!", "Beach day, every day!"], "busy": ["Sorry, late for work!", "Can't stop!", "Call me later!"]}
+class Ped extends AnimatableBody3D:
+	var human: Human
+	var mood := "calm"
+	var state := "walk"        # walk, wait, cross, chat, sit, stand, dodge
+	var block := Vector2i.ZERO
+	var corner := 0
+	var ring := 1
+	var zone := "street"
+	var target := Vector3.ZERO
+	var speed := 1.4
+	var off := 0.0
+	var timer := 0.0
+	var cross_axis := 0
+	var next_block := Vector2i.ZERO
+	var next_corner := 0
+	var dodge := Vector3.ZERO
+	var said := 0.0
+	var label: Label3D
+	var cur := 0.0
+var list: Array[Ped] = []
+var enabled := true
+var max_override := -1
+var _t := 0.0
+var npcs := {}
+
+func hour_factor() -> float:
+	var h: float = Game.clock
+	return clampf(0.12 + 0.9 * smoothstep(6.0, 10.0, h) * (1.0 - smoothstep(20.5, 24.0, h)), 0.12, 1.0) * (1.0 - 0.72 * Game.wx[1])
+
+func target_count() -> int:
+	if max_override >= 0: return max_override
+	return int(30.0 * float(Settings.v.density) * hour_factor())
+
+func crossing_positions() -> Array:
+	var o: Array = []
+	for p in list:
+		if p.state == "cross": o.append(p.global_position)
+	return o
+
+static func corner_pos(b: Vector2i, c: int, off: float) -> Vector3:
+	var ins := 2.9 + off
+	var x1: float = City.AV[b.x] - City.HALF - ins
+	var x0: float = City.AV[b.x + 1] + City.HALF + ins
+	var z0: float = City.ST[b.y] + City.HALF + ins
+	var z1: float = City.ST[b.y + 1] - City.HALF - ins
+	return [Vector3(x1, 0.15, z1), Vector3(x0, 0.15, z1), Vector3(x0, 0.15, z0), Vector3(x1, 0.15, z0)][c]
+
+func _make(who: String) -> Ped:
+	var p := Ped.new()
+	p.sync_to_physics = false
+	p.collision_layer = 8
+	p.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var c := CapsuleShape3D.new()
+	c.radius = 0.24
+	c.height = 1.7
+	cs.shape = c
+	cs.position.y = 0.88
+	p.add_child(cs)
+	p.human = Human.make(who)
+	p.add_child(p.human)
+	p.mood = LINES.keys().pick_random()
+	p.speed = {"calm": 1.25, "grumpy": 1.4, "cheerful": 1.4, "busy": 1.85}[p.mood] * randf_range(0.92, 1.08)
+	p.off = randf_range(-0.65, 0.75)
+	return p
+
+func _physics_process(dt: float) -> void:
+	if not enabled or Game.world == null: return
+	var P: Node3D = Game.player if is_instance_valid(Game.player) else null
+	for p in list: _tick(p, dt, P)
+	_t -= dt
+	if _t < 0.0:
+		_t = 0.3
+		_population()
+
+func _tick(p: Ped, dt: float, P: Node3D) -> void:
+	p.said -= dt
+	if p.label and p.said < 0.0:
+		p.label.queue_free()
+		p.label = null
+	# danger: get out of the way of fast vehicles
+	if P and P.vehicle and p.state != "dodge" and p.state != "sit":
+		var v: Vehicle = P.vehicle
+		var rel := p.global_position - v.global_position
+		var vel := v.linear_velocity
+		if vel.length() > 3.5 and rel.length() < 5.0 + vel.length() * 1.0 and rel.dot(vel) > 0.0:
+			var side := vel.normalized().cross(Vector3.UP)
+			var lat := rel.dot(side)
+			if absf(lat) < v.spec.W * 0.5 + 1.3:
+				p.dodge = side * (1.0 if lat >= 0.0 else -1.0)
+				p.set_meta("resume", p.state)
+				p.state = "dodge"
+				p.timer = 1.1
+				_say(p, ["Whoa!", "Hey! Sidewalk!", "Look out!"].pick_random())
+	var rainy: bool = Game.wx[1] > 0.3
+	var want := p.speed * (2.6 if rainy and p.zone != "pier" else 1.0)
+	match p.state:
+		"dodge":
+			p.timer -= dt
+			_step(p, p.global_position + p.dodge * 3.0, 5.2, dt)
+			if p.timer < 0.0:
+				p.state = p.get_meta("resume", "walk")
+				if p.state in ["chat", "stand"]: p.state = "walk"
+		"walk":
+			if _step(p, p.target, want, dt): _arrive(p)
+		"wait":
+			p.human.play("phone" if p.mood == "busy" else "idle")
+			_face(p, p.target, dt)
+			var ax := p.cross_axis
+			var g: float = Game.world.green_age(1 - ax, _parity(p))
+			if Game.world.signal_state(ax, _parity(p)) == 2 and g > 0.8 and g < 4.0: p.state = "cross"
+		"cross":
+			if _step(p, p.target, maxf(want, 1.7), dt):
+				p.block = p.next_block
+				p.corner = p.next_corner
+				p.state = "walk"
+				_next_corner(p)
+		"chat":
+			p.human.play("talk")
+			p.timer -= dt
+			if p.timer < 0.0 or rainy:
+				p.state = "walk"
+		"stand": p.human.play(p.get_meta("anim", "idle"))
+		"sit": p.human.play("sit")
+	# acknowledge the player on foot
+	if P and P.vehicle == null and p.state != "dodge" and p.said < -9.0:
+		var d := p.global_position.distance_to(P.global_position)
+		if d < 1.6:
+			_say(p, LINES[p.mood].pick_random())
+			if p.mood == "cheerful" and p.state == "stand": p.human.play("wave")
+
+func _parity(p: Ped) -> int:
+	var n := City.nearest_node(p.global_position)
+	return (n.x + n.y) % 2
+
+func _say(p: Ped, t: String) -> void:
+	p.said = 2.6
+	if p.label == null:
+		p.label = Label3D.new()
+		p.label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		p.label.font_size = 40
+		p.label.pixel_size = 0.0028
+		p.label.outline_size = 12
+		p.label.position.y = 2.05
+		p.label.no_depth_test = false
+		p.add_child(p.label)
+	p.label.text = tr(t)
+
+func _face(p: Ped, at: Vector3, dt: float) -> void:
+	var d := at - p.global_position
+	if Vector2(d.x, d.z).length() > 0.05: p.rotation.y = lerp_angle(p.rotation.y, atan2(-d.x, -d.z), 1.0 - exp(-7.0 * dt))
+
+func _step(p: Ped, to: Vector3, v: float, dt: float) -> bool:
+	var d := to - p.global_position
+	d.y = 0.0
+	if d.length() < 0.45: return true
+	var dir := d.normalized()
+	# steer around people and the player
+	var push := Vector3.ZERO
+	for o in list:
+		if o == p: continue
+		var r := p.global_position - o.global_position
+		var l := r.length()
+		if l < 1.25 and l > 0.01: push += r / l * (1.25 - l) * 1.3
+	if is_instance_valid(Game.player):
+		var r: Vector3 = p.global_position - Game.player.global_position
+		var l := r.length()
+		if l < 1.5 and l > 0.01: push += r / l * (1.5 - l) * 1.6 + dir.cross(Vector3.UP) * (1.5 - l) * 0.8
+	push.y = 0.0
+	dir = (dir + push).normalized()
+	p.cur = move_toward(p.cur, v, dt * 4.0)
+	var np := p.global_position + dir * p.cur * dt
+	np.y = lerpf(np.y, City.ground_h(np), 1.0 - exp(-14.0 * dt))
+	p.global_position = np
+	_face(p, np + dir, dt)
+	p.human.locomote(p.cur)
+	return false
+
+func _arrive(p: Ped) -> void:
+	match p.zone:
+		"street":
+			if randf() < 0.45 and _plan_cross(p):
+				p.state = "wait"
+				return
+			_next_corner(p)
+		"promenade":
+			p.target = Vector3(randf_range(0.8, 5.4), 0.15, clampf(p.global_position.z + p.ring * randf_range(30, 70), -402, 402))
+			if absf(p.target.z) > 400.0: p.ring = -p.ring
+		"shore":
+			p.target = Vector3(randf_range(52, 57), 0, clampf(p.global_position.z + p.ring * randf_range(20, 50), -400, 400))
+			if absf(p.target.z) > 398.0: p.ring = -p.ring
+		"pier":
+			p.ring = -p.ring
+			p.target = Vector3(122 if p.ring > 0 else 12, 0.35, City.PIER_Z + randf_range(-2.4, 1.0))
+
+func _next_corner(p: Ped) -> void:
+	p.corner = posmod(p.corner + p.ring, 4)
+	p.target = corner_pos(p.block, p.corner, p.off)
+
+func _plan_cross(p: Ped) -> bool:
+	# corners: 0 = +x+z, 1 = -x+z, 2 = -x-z, 3 = +x-z
+	var sx := 1 if p.corner in [0, 3] else -1
+	var sz := 1 if p.corner in [0, 1] else -1
+	var along_x := randf() < 0.5
+	var nb := p.block + (Vector2i(-sx, 0) if along_x else Vector2i(0, sz))
+	if nb.x < 0 or nb.x > 3 or nb.y < 0 or nb.y > 7: return false
+	p.next_block = nb
+	p.next_corner = {0: 1, 1: 0, 2: 3, 3: 2}[p.corner] if along_x else {0: 3, 3: 0, 1: 2, 2: 1}[p.corner]
+	p.target = corner_pos(nb, p.next_corner, p.off)
+	p.cross_axis = 0 if along_x else 1          # axis of the traffic being crossed
+	return true
+
+func _remove(p: Ped) -> void:
+	list.erase(p)
+	p.queue_free()
+
+func clear() -> void:
+	for p in list.duplicate(): _remove(p)
+
+func _population() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null: return
+	var at := cam.global_position
+	var rainy: bool = Game.wx[1] > 0.3
+	for i in range(list.size() - 1, -1, -1):
+		var p := list[i]
+		var d := p.global_position.distance_to(at)
+		var seen := cam.is_position_in_frustum(p.global_position + Vector3.UP)
+		if d > 125.0 or (d > 45.0 and not seen and (list.size() > target_count() + 4 or (rainy and p.zone in ["shore", "beach"]))): _remove(p)
+		else:
+			p.human.visible = d < 110.0
+			p.human.ap.active = d < 70.0 or seen
+	if list.size() >= target_count(): return
+	spawn_near(at, cam, 34.0)
+
+func spawn_near(at: Vector3, cam: Camera3D, hide: float) -> bool:
+	for tries in 8:
+		var p := _roll(at)
+		if p.is_empty(): continue
+		var pos: Vector3 = p.pos
+		var d := pos.distance_to(at)
+		if d > 105.0 or d < 7.0 or (d < hide + 30.0 and cam and cam.is_position_in_frustum(pos + Vector3.UP) and hide > 0.0): continue
+		var who := "ped0%d" % randi_range(1, 9)
+		var q := _make(who)
+		q.zone = p.zone
+		q.ring = 1 if randf() < 0.5 else -1
+		q.state = p.get("state", "walk")
+		add_child(q)
+		q.global_position = pos
+		q.rotation.y = p.get("yaw", randf() * TAU)
+		if p.has("anim"): q.set_meta("anim", p.anim)
+		if p.zone == "street":
+			q.block = p.block
+			q.corner = p.corner
+			q.target = corner_pos(q.block, q.corner, q.off)
+			q.ring = p.ring
+		elif q.state == "walk": _arrive(q)
+		if q.state == "sit":
+			q.human.position = Vector3(0, -q.human.pelvis_rest() + 0.10, 0)
+			q.human.play("sit", 1.0, 0.0)
+		q.reset_physics_interpolation()
+		list.append(q)
+		if q.state == "chat":        # chats need a partner
+			q.timer = randf_range(14, 40)
+			var r := _make("ped0%d" % randi_range(1, 9))
+			add_child(r)
+			r.zone = q.zone
+			r.block = q.block; r.corner = q.corner; r.target = q.target; r.ring = q.ring
+			r.state = "chat"
+			r.timer = q.timer
+			r.global_position = q.global_position - q.global_basis.z * 1.05
+			r.rotation.y = q.rotation.y + PI
+			r.reset_physics_interpolation()
+			list.append(r)
+		return true
+	return false
+
+func _roll(at: Vector3) -> Dictionary:
+	var beach_ok: bool = Game.clock > 7.5 and Game.clock < 20.3 and Game.wx[1] < 0.1
+	var r := randf()
+	if at.x > -60.0 and r < 0.62:
+		var z := clampf(at.z + randf_range(-95, 95), -400, 400)
+		if absf(at.z - City.PIER_Z) < 100.0 and r < 0.10 and Game.wx[1] < 0.3: return {"zone": "pier", "pos": Vector3(randf_range(15, 120), 0.35, City.PIER_Z + randf_range(-2, 1))}
+		if beach_ok and r < 0.24:
+			var x := randf_range(24, 48)
+			if absf(z - City.PIER_Z) < 8.0: return {}
+			return {"zone": "beach", "pos": Vector3(x, City.beach_h(x, z), z), "state": "chat" if randf() < 0.6 else "stand", "anim": ["idle", "phone", "photo"].pick_random(), "yaw": randf() * TAU}
+		if beach_ok and r < 0.32: return {"zone": "shore", "pos": Vector3(54, City.beach_h(54, z), z)}
+		if r < 0.40:
+			# promenade benches: same layout as City.waterfront
+			var seg := clampi(int((z + 410.0) / 102.5), 0, 7)
+			var bz: float = -410.0 + seg * 102.5 + 6.4 + (randi() % 4) * 25.6 + 3.5
+			if absf(bz - 3.5 - City.PIER_Z) < 5.0: return {}
+			for p in list:
+				if p.global_position.distance_to(Vector3(6.6, 0.6, bz)) < 1.0: return {}
+			return {"zone": "bench", "state": "sit", "pos": Vector3(6.55, 0.62, bz), "yaw": -PI / 2}
+		return {"zone": "promenade", "pos": Vector3(randf_range(0.8, 5.4), 0.15, z), "state": "chat" if randf() < 0.18 else "walk"}
+	var n := City.nearest_node(at + Vector3(randf_range(-80, 80), 0, randf_range(-80, 80)))
+	var b := Vector2i(clampi(n.x - randi() % 2, 0, 3), clampi(n.y - randi() % 2, 0, 7))
+	var c := randi() % 4
+	var ring := 1 if randf() < 0.5 else -1
+	var a := corner_pos(b, c, 0.0)
+	var e := corner_pos(b, posmod(c - ring, 4), 0.0)
+	return {"zone": "street", "pos": a.lerp(e, randf_range(0.1, 0.9)), "block": b, "corner": c, "ring": ring, "state": "chat" if randf() < 0.14 else "walk"}
+
+func prewarm(at: Vector3) -> void:
+	for q in target_count(): spawn_near(at, null, 0.0)
+
+## Fixed story characters.
+func npc(who: String, pos: Vector3, yaw: float, anim := "idle") -> Human:
+	if npcs.has(who) and is_instance_valid(npcs[who]): npcs[who].queue_free()
+	var h := Human.make(who)
+	add_child(h)
+	h.global_position = pos
+	h.rotation.y = yaw
+	h.play(anim)
+	npcs[who] = h
+	return h

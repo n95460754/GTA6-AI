@@ -1,0 +1,136 @@
+extends Node
+## Global game state: clock, weather, wallet, progression and scene flow.
+signal toast(text: String)
+signal money_changed(amount: int)
+signal message(from: String, text: String)
+signal state_loaded
+
+const WEATHER := {
+	#            clouds rain  fog    wind  thunder
+	"Clear":    [0.28, 0.0, 0.0006, 0.25, 0.0],
+	"Cloudy":   [0.62, 0.0, 0.0010, 0.40, 0.0],
+	"Overcast": [0.92, 0.0, 0.0022, 0.50, 0.0],
+	"Light rain": [0.90, 0.35, 0.0035, 0.55, 0.0],
+	"Heavy rain": [0.98, 0.85, 0.0060, 0.75, 0.15],
+	"Tropical storm": [1.0, 1.0, 0.0085, 1.0, 1.0],
+	"Fog":      [0.75, 0.0, 0.0220, 0.15, 0.0],
+}
+const NEXT := {"Clear": ["Clear", "Cloudy", "Cloudy"], "Cloudy": ["Clear", "Overcast", "Clear"], "Overcast": ["Cloudy", "Light rain", "Fog"],
+	"Light rain": ["Cloudy", "Heavy rain", "Clear"], "Heavy rain": ["Light rain", "Tropical storm", "Light rain"], "Tropical storm": ["Heavy rain"], "Fog": ["Cloudy", "Clear"]}
+const DAYS := ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+var world: Node3D
+var player: CharacterBody3D
+var hud: CanvasLayer
+var testing := false
+
+var clock := 17.2            ## hours
+var day := 0
+var clock_rate := 1.0 / 60.0 ## game hours per real second (one game day = 24 real minutes)
+var money := 120
+var inventory := {}
+var owned := ["solano"]
+var done := {}               ## mission id -> times completed
+var postcards := {}
+var outfit := "kai"
+var outfits := ["kai"]
+var photos := 0
+var energy := 100.0
+var stats := {"walked": 0.0, "driven": 0.0}
+var car_colors := {}
+var inbox: Array = []
+var pending := {}            ## save data to restore once the world is ready
+
+var weather := "Clear"
+var wx := [0.28, 0.0, 0.0006, 0.25, 0.0]  ## blended weather values
+var wet := 0.0
+var _wx_timer := 240.0
+var lock_weather := false
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_PAUSABLE
+	message.connect(func(from: String, text: String) -> void:
+		inbox.push_front([from, text])
+		if inbox.size() > 30: inbox.pop_back())
+
+func night_amount() -> float:
+	# 0 by day, 1 by night with soft dawn / dusk
+	return clampf(smoothstep(18.9, 20.2, clock) + 1.0 - smoothstep(5.4, 6.7, clock), 0.0, 1.0)
+
+func _process(dt: float) -> void:
+	clock += dt * clock_rate
+	if clock >= 24.0:
+		clock -= 24.0
+		day += 1
+	var target: Array = WEATHER[weather]
+	for i in 5: wx[i] = move_toward(wx[i], target[i], dt * absf(target[i] - wx[i]) * 0.12 + dt * 0.0002)
+	wet = move_toward(wet, 1.0 if wx[1] > 0.05 else 0.0, dt * (0.04 * (0.4 + wx[1]) if wx[1] > 0.05 else 0.008))
+	_wx_timer -= dt
+	if _wx_timer <= 0.0 and not lock_weather:
+		_wx_timer = randf_range(150, 330)
+		weather = NEXT[weather].pick_random()
+	RenderingServer.global_shader_parameter_set("wetness", wet)
+	RenderingServer.global_shader_parameter_set("night", night_amount())
+	RenderingServer.global_shader_parameter_set("rain", wx[1])
+	RenderingServer.global_shader_parameter_set("wind", wx[3])
+	energy = maxf(20.0, energy - dt * 0.03)
+
+func set_weather(w: String, instant := false) -> void:
+	weather = w
+	_wx_timer = 300.0
+	if instant:
+		wx = WEATHER[w].duplicate()
+		wet = 1.0 if wx[1] > 0.05 else 0.0
+
+func clock_text() -> String: return "%02d:%02d" % [int(clock), int(fmod(clock, 1.0) * 60.0)]
+func day_name() -> String: return DAYS[day % 7]
+
+func pay(amount: int) -> bool:
+	if money + amount < 0:
+		toast.emit("Not enough money")
+		return false
+	money += amount
+	money_changed.emit(amount)
+	Audio.ui("cash", -12)
+	return true
+
+func give(item: String, n := 1) -> void:
+	inventory[item] = int(inventory.get(item, 0)) + n
+	if inventory[item] <= 0: inventory.erase(item)
+
+func level() -> int:
+	var n := 0
+	for k in done: n += int(done[k])
+	return 1 + n / 2 + postcards.size() / 4
+
+func to_dict() -> Dictionary:
+	var p: Vector3 = player.global_position
+	var ms: Dictionary = world.missions.to_dict() if world and world.missions else {}
+	return {"clock": clock, "day": day, "money": money, "inventory": inventory, "owned": owned, "done": done, "postcards": postcards, "outfit": outfit, "outfits": outfits,
+		"photos": photos, "energy": energy, "stats": stats, "car_colors": car_colors, "inbox": inbox, "weather": weather, "pos": [p.x, p.y, p.z], "yaw": player.rotation.y, "mission": ms}
+
+func from_dict(d: Dictionary) -> void:
+	reset()
+	for k in ["clock", "day", "money", "inventory", "owned", "done", "postcards", "outfit", "outfits", "photos", "energy", "stats", "car_colors", "inbox", "weather"]:
+		if d.has(k): set(k, type_convert(d[k], typeof(get(k))))
+	if not WEATHER.has(weather): weather = "Clear"
+	wx = WEATHER[weather].duplicate()
+	pending = d
+
+func reset() -> void:
+	clock = 17.2; day = 0; money = 120; inventory = {}; owned = ["solano"]; done = {}; postcards = {}; outfit = "kai"; outfits = ["kai"]
+	photos = 0; energy = 100.0; stats = {"walked": 0.0, "driven": 0.0}; car_colors = {}; inbox = []; pending = {}; weather = "Clear"
+	wx = WEATHER["Clear"].duplicate(); wet = 0.0; lock_weather = false
+
+func start(data := {}) -> void:
+	if data.is_empty(): reset()
+	else: from_dict(data)
+	get_tree().paused = false
+	get_tree().change_scene_to_file("res://scenes/loading.tscn")
+
+func to_menu() -> void:
+	if is_instance_valid(player) and not testing: Saves.save_game("autosave")
+	get_tree().paused = false
+	Audio.silence()
+	player = null
+	get_tree().change_scene_to_file("res://scenes/menu.tscn")
