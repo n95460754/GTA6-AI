@@ -57,4 +57,4 @@ func _ready() -> void:
 	var f := FileAccess.open("user://benchmark.json", FileAccess.WRITE)
 	if f: f.store_string(JSON.stringify(out, "\t"))
 	print("BENCH report: ", ProjectSettings.globalize_path("user://benchmark.json"))
-	get_tree().quit()
+	Game.shut_down()

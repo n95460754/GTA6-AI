@@ -68,5 +68,5 @@ func _process(dt: float) -> void:
 		save_game("autosave")
 
 func _notification(what: int) -> void:
-	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED] and is_instance_valid(Game.player) and not Game.testing:
+	if what == NOTIFICATION_APPLICATION_PAUSED and is_instance_valid(Game.player) and not Game.testing:
 		save_game("autosave")

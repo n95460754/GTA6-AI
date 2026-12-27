@@ -42,7 +42,7 @@ func _ready() -> void:
 		for x in ["", ".bak"]:
 			if FileAccess.file_exists(Saves._path(s) + x + ".keep"): DirAccess.rename_absolute(Saves._path(s) + x + ".keep", Saves._path(s) + x)
 	print("RESULT group=%s passed=%d failed=%d" % [g, passed, failed])
-	get_tree().quit(1 if failed else 0)
+	Game.shut_down(1 if failed else 0)
 
 func _game() -> void:
 	await main.enter_game({})

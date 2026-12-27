@@ -133,3 +133,27 @@ func to_menu() -> void:
 	if is_instance_valid(player) and not testing: Saves.save_game("autosave")
 	get_tree().paused = false
 	main.enter_menu()
+
+## Leaves the program in order: save, free the world, drop the shared caches, then stop the engine.
+## Resources held by static variables would otherwise outlive the renderer and crash it on the way out.
+var _quitting := false
+func shut_down(code := 0) -> void:
+	if _quitting: return
+	_quitting = true
+	if is_instance_valid(player) and not testing: Saves.save_game("autosave")
+	get_tree().paused = false
+	Audio.release()
+	if is_instance_valid(main): main.queue_free()
+	for i in 2: await get_tree().process_frame
+	Human.drop_cache()
+	Vehicle._tpl.clear()
+	Mats.m.clear()
+	Mats.props.clear()
+	Mats.noise = null
+	City._astar = null
+	UI._theme = null
+	for i in 2: await get_tree().process_frame
+	get_tree().quit(code)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST: shut_down()

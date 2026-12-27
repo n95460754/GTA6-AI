@@ -4,6 +4,11 @@ extends Node3D
 const NATURAL := {"walk": 1.45, "run": 4.6, "swim": 1.4}
 const LOOPED := ["idle", "walk", "run", "talk", "phone", "photo", "wave", "sit", "fall", "swim", "tread", "drive"]
 static var _scenes := {}
+
+static func drop_cache() -> void:
+	for k in _scenes: _scenes[k][1].free()
+	_scenes.clear()
+
 var model: Node3D
 var ap: AnimationPlayer
 var skel: Skeleton3D

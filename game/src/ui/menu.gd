@@ -51,7 +51,7 @@ func home() -> void:
 	for t in ["Settings", "Graphics", "Audio", "Controls", "Accessibility"]:
 		left.add_child(UI.button(tr(t), _settings.bind("" if t == "Settings" else t)))
 	left.add_child(UI.button(tr("Credits"), _credits))
-	if not Settings.is_mobile or OS.has_feature("android"): left.add_child(UI.button(tr("Exit"), func() -> void: get_tree().quit()))
+	if not Settings.is_mobile or OS.has_feature("android"): left.add_child(UI.button(tr("Exit"), func() -> void: Game.shut_down()))
 	for b in left.get_children(): if b is Button: b.custom_minimum_size.y = 38
 	UI.focus_first(left)
 

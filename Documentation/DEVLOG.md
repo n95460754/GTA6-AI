@@ -14,3 +14,5 @@
 - The driver's head came through the roof of the Vireo; the engine bay was visible from the Mesa's cockpit.
 - The Porter van was too slow.
 - The crossing test passed or failed by luck. It now sends people over a junction and checks the signal and the arrival.
+- Cars shot into the air (up to 55 m) when the player jumped out of a moving one. Found in a screenshot, reproduced by `tests/stress.gd`, fixed.
+- The exported build crashed on exit because cached materials outlived the renderer. The game now shuts down in order.

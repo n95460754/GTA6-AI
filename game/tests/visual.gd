@@ -47,7 +47,7 @@ func _ready() -> void:
 	while is_instance_valid(main.boot): await get_tree().process_frame
 	for n in String(a.shots).split(","):
 		await _shot(main, n, DEF[n], a)
-	get_tree().quit()
+	Game.shut_down()
 
 func _shot(main: Node, n: String, d: Dictionary, a: Dictionary) -> void:
 	if d.has("menu_ui"): main.menu._settings("Graphics")

@@ -89,6 +89,7 @@ func silence() -> void:
 	for n in _level: _level[n] = 0.0
 
 func _process(dt: float) -> void:
+	if _cache.is_empty(): return
 	for n in _amb:
 		var p: AudioStreamPlayer = _amb[n]
 		var cur := lerpf(db_to_linear(p.volume_db), _level[n], 1.0 - exp(-dt * 1.6))
@@ -105,3 +106,10 @@ func play_track(i: int) -> void:
 	music.stream = stream(TRACKS[track][0], true)
 	music.volume_db = 0
 	music.play()
+
+func release() -> void:
+	for p in find_children("*", "", true, false):
+		if p is AudioStreamPlayer or p is AudioStreamPlayer3D:
+			p.stop()
+			p.stream = null
+	_cache.clear()

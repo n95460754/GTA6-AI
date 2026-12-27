@@ -3,6 +3,8 @@ config_version=5
 [application]
 config/name="PROJECT VICE"
 config/version="0.1.0"
+config/auto_accept_quit=false
+run/flush_stdout_on_print=true
 config/description="Original open-world vertical slice set in Vice Coast"
 run/main_scene="res://scenes/boot.tscn"
 config/features=PackedStringArray("4.8")

@@ -43,4 +43,4 @@ func _ready() -> void:
 			await get_tree().physics_frame
 			watch("place %d" % i)
 	print("RESULT stress seed=%d thrown=%d highest=%.2f" % [sd, bad.size(), worst])
-	get_tree().quit(1 if bad.size() else 0)
+	Game.shut_down(1 if bad.size() else 0)
