@@ -111,9 +111,9 @@ func spawn(a: Vector2i, b: Vector2i, s: float, kind := "") -> TrafficCar:
 	cs.shape = bx
 	cs.position.y = car.spec.H * 0.5
 	car.add_child(cs)
-	add_child(car)
 	_pick_next(car)
-	_place(car)
+	_place(car)          # before entering the tree, or it would sweep in from the origin
+	add_child(car)
 	car.reset_physics_interpolation()
 	cars.append(car)
 	return car
@@ -137,7 +137,7 @@ func _place(car: TrafficCar) -> void:
 	if car.on_curve and car.s < car.spec.L * 0.28: r = car._curve(0.0) - car.dir_in() * (car.spec.L * 0.28 - car.s)
 	var d := f - r
 	if d.length() < 0.1: d = car.dir_in()
-	car.global_transform = Transform3D(Basis.looking_at(d.normalized()), (f + r) * 0.5)
+	car.transform = Transform3D(Basis.looking_at(d.normalized()), (f + r) * 0.5)
 
 func _physics_process(dt: float) -> void:
 	if not enabled or Game.world == null: return
@@ -292,7 +292,8 @@ func _population() -> void:
 		if d < 34.0 and c.driver == null and Settings.v.density >= 0.75:
 			c.driver = Human.make("ped0%d" % randi_range(1, 9))
 			c.add_child(c.driver)
-			c.driver.position = c.vis.seat + Vector3(0, -c.driver.pelvis_rest() + 0.06, 0)
+			c.driver.position = c.vis.seat + Vehicle.seat_offset(c.kind, c.driver.pelvis_rest())
+			c.driver.rotation.x = Vehicle.lean(c.kind)
 			c.driver.play("drive", 0.0, 0.0)
 		elif c.driver and d > 50.0:
 			c.driver.queue_free()

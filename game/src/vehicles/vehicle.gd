@@ -388,3 +388,14 @@ func _add_smoke() -> void:
 	q.material = m
 	_smoke.draw_pass_1 = q
 	add_child(_smoke)
+
+## Low sports cars seat the driver leaning back so the head clears the roof.
+static func lean(kind: String) -> float: return 0.30 if kind == "vireo" else 0.0
+
+func recline() -> float: return lean(id)
+
+func driver_offset(pelvis: float) -> Vector3: return seat_offset(id, pelvis)
+
+## Keeps the hips on the seat after the body is tilted around its feet.
+static func seat_offset(kind: String, pelvis: float) -> Vector3:
+	return Vector3(0, 0.06 if lean(kind) == 0.0 else 0.0, 0) - Basis(Vector3.RIGHT, lean(kind)) * Vector3(0, pelvis, 0)

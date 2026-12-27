@@ -144,9 +144,10 @@ def build(name):
     big=name in("coastliner",)
     box(bm,(0,(fy+end)/2,fl),(W*.84,end-fy,.05),"interior",.01)
     box(bm,(0,a0+.24 if not big else F+.35,by(a0)-.13),(W*.82,.42 if not big else .3,.24),"interior",.07); box(bm,(0,fy+.02,fl+.25),(W*.82,.06,by(a0)-fl-.2),"interior",.01)
+    zc=float(top(a0))-.035; box(bm,(0,a0+.03,(fl+zc)/2),(W*.70,.05,zc-fl),"interior",.01)   # bulkhead closes the engine bay
     for s in(-1,1): box(bm,(s*W*.435,(a0+.3+end)/2,(fl+by(0)-.03)/2),(.05,end-a0-.35,by(0)-fl-.05),"interior",.02)
     sy=a0+1.12 if not big else F+1.05; dx=W*.205 if not big else W*.27
-    hip=fl+(.17 if name in("vireo",) else .27 if name in("solano",) else .36); rows=c["seats"]; 
+    hip=fl+(.0 if name in("vireo",) else .27 if name in("solano",) else .36); rows=c["seats"]; 
     for r_ in range(rows):
         yy=sy+r_*(.92 if not big else 1.45)
         for x in((-1,1) if not big else ((-1,-.35,.35,1) if r_ else (1,))):

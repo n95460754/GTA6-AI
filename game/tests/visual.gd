@@ -14,6 +14,7 @@ const DEF := {
 	"storm": {"pos": [30, 0.3, 60], "yaw": -1.4, "clock": 16.0, "wx": "Tropical storm"},
 	"drive": {"pos": [-101, 0.2, 40], "yaw": 3.14, "clock": 18.7, "car": "vireo"},
 	"cockpit": {"pos": [-101, 0.2, 40], "yaw": 3.14, "clock": 17.0, "car": "mesa", "cam": 2},
+	"side": {"pos": [-101, 0.2, 40], "yaw": 3.14, "clock": 12.0, "car": "vireo", "look": 1.1},
 	"garage": {"pos": [-112, 0.2, -122], "yaw": 1.2, "clock": 15.0},
 	"talk": {"pos": [-20, 0.2, 25], "yaw": 1.57, "clock": 17.5, "talk": true},
 	"pier": {"pos": [70, 0.4, 150], "yaw": -1.57, "clock": 19.2},
@@ -70,7 +71,8 @@ func _shot(main: Node, n: String, d: Dictionary, a: Dictionary) -> void:
 			await get_tree().physics_frame
 			P.enter_vehicle(v, true)
 			P.cam_mode = d.get("cam", 0)
-			v.linear_velocity = -v.global_basis.z * 9.0
+			v.linear_velocity = -v.global_basis.z * (0.0 if d.has("look") else 9.0)
+			if d.has("look"): P.yaw += d.look
 		if d.has("talk"): Game.world.missions.start("first_light")
 		match d.get("ui", ""):
 			"phone": main.hud.open_phone()

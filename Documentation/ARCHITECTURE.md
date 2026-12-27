@@ -1,0 +1,25 @@
+# Architecture
+
+Engine: Godot 4.8 (GDScript, Jolt Physics). Desktop uses the Forward+ renderer, Android the Mobile renderer.
+World axes: +X west (ocean, sunset), +Z north, 1 unit = 1 m. Characters and vehicles face -Z.
+
+| Area | File | Role |
+|---|---|---|
+| Session state | `src/core/game.gd` (autoload `Game`) | clock, weather, money, inventory, signals, new game / load / save |
+| Flow | `src/core/main.gd` | start-up, loading, menu fly-through, intro, switching between menu and play in one live scene |
+| Settings | `src/platform/settings.gd` (autoload `Settings`) | presets, hardware detection, input map, dynamic resolution |
+| Benchmark | `src/platform/benchmark.gd` | `-- --benchmark` performance report |
+| Saves | `src/save/save_system.gd` (autoload `Saves`) | slots, autosave, version, checksum, backup recovery |
+| World | `src/world/world.gd` | chunk streaming, sky, weather, signals, interactions |
+| City | `src/world/city.gd`, `mesh_kit.gd`, `materials.gd` | generates blocks, buildings and street furniture from seeds |
+| Player | `src/characters/player.gd`, `human.gd` | movement, swimming, camera, vehicle entry, animation |
+| Vehicles | `src/vehicles/vehicle.gd` | ray-cast suspension car physics, damage, paint, sound |
+| AI | `src/ai/traffic.gd`, `src/ai/peds.gd` | lane traffic with signals; pedestrians with routes and crossings |
+| Missions | `src/missions/missions.gd`, `data/missions.json` | data-driven objectives, dialogue, rewards |
+| UI | `src/ui/*` | menu, HUD, phone, map, shop, settings, touch layout |
+| Audio | `src/audio/audio.gd` (autoload `Audio`) | buses, music, ambience, one-shots |
+
+## Adding a mission
+Add an entry to `game/data/missions.json` with `title`, `desc`, `objectives`, `optional` and `reward`.
+Objective types already used by the four missions can be combined without touching code; a new type needs a branch in `missions.gd`.
+Add the new strings to `game/assets/i18n/bg.json`; `python3 Scripts/i18n_check.py` lists the missing ones.

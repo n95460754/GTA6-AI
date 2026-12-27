@@ -27,6 +27,7 @@ var _idle_look := 9.0
 var _shake := 0.0
 var _air := 0.0
 var _busy := false
+var _ghost := 0                ## physics frames left without collision after a jump in position
 var current_interact: Dictionary = {}
 var _fov := 65.0
 var zoom := 1.0
@@ -126,6 +127,10 @@ func _physics_process(dt: float) -> void:
 		_drive_input()
 		return
 	if _busy: return
+	if _ghost > 0:
+		_ghost -= 1
+		if _ghost == 0: $Shape.disabled = false
+		return
 	var iv := move_vec()
 	if photo_mode: iv *= 0.45
 	var dir := Basis(Vector3.UP, yaw) * Vector3(iv.x, 0, iv.y)
@@ -207,12 +212,19 @@ func teleport(p: Vector3, y := NAN) -> void:
 	if vehicle: exit_vehicle(true)
 	global_position = p
 	velocity = Vector3.ZERO
+	_solid_again()
 	if not is_nan(y):
 		rotation.y = y
 		yaw = y
 	reset_physics_interpolation()
 
 # ---------------------------------------------------------------- vehicles
+
+## A kinematic body that jumps to a new place hits everything there at the speed of the jump.
+## Stay intangible until the physics server has caught up.
+func _solid_again() -> void:
+	$Shape.disabled = true
+	_ghost = 3
 
 func nearest_vehicle() -> Vehicle:
 	var best: Vehicle = null
@@ -234,6 +246,7 @@ func enter_vehicle(v: Vehicle, instant := false) -> void:
 	if vehicle or swimming: return
 	set_photo(false)
 	_busy = true
+	_ghost = 0
 	$Shape.disabled = true
 	if not instant:
 		# walk to the driver door before sitting down
@@ -255,8 +268,8 @@ func enter_vehicle(v: Vehicle, instant := false) -> void:
 	v.sleeping = false
 	arm.add_excluded_object(v.get_rid())
 	human.reparent(v.seat, false)
-	human.position = Vector3(0, -human.pelvis_rest() + 0.06, 0)
-	human.rotation = Vector3.ZERO
+	human.position = v.driver_offset(human.pelvis_rest())
+	human.rotation = Vector3(v.recline(), 0, 0)
 	human.play("drive", 1.0, 0.0 if instant else 0.3)
 	yaw = v.global_rotation.y
 	pitch = -0.10
@@ -289,7 +302,7 @@ func exit_vehicle(force := false) -> void:
 	global_position = spot
 	velocity = Vector3.ZERO
 	rotation = Vector3(0, v.global_rotation.y, 0)
-	$Shape.disabled = false
+	_solid_again()
 	if cam_mode == 2: cam_mode = 0
 	reset_physics_interpolation()
 	Audio.at("door", spot)
