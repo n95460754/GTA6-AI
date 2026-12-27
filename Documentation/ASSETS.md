@@ -6,7 +6,7 @@ Nothing comes from Rockstar Games or any other game.
 | Characters, hair, clothes, skins | MPFB / MakeHuman system assets | CC0 |
 | Scanned props, ground and wall textures | Poly Haven | CC0 |
 | Tower facades | ambientCG | CC0 |
-| Vehicles, boats, palms, furniture | `Scripts/assetgen/make_vehicles.py`, `make_props.py` | made for this project |
+| Vehicles, boats, palms, furniture | `Scripts/assetgen/make_vehicles.py`, `make_boats.py`, `make_props.py` | made for this project |
 | Character animation | procedural, `make_characters.py` | made for this project |
 | Sound and music | synthesised, `make_audio.py` | made for this project |
 | Inter, Oswald, Pacifico | Google Fonts | SIL OFL 1.1 |

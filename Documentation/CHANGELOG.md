@@ -1,4 +1,13 @@
 # Changelog
+## 0.4.0 - Lantern Key
+- New: two boats to drive, the fast Skimmer and the heavy Barnacle. They float on the same waves you see, plane, bank, leave a wake, take damage, can be boarded from a dock or from the water and stay where you leave them
+- New: Lantern Bridge, 436 m long with two 50 m pylons, footways and strings of lanterns; boats pass below, traffic and pedestrians cross above
+- New: the island Lantern Key with a ring road, eight shops, two hotels, four villas, a park with a lantern tower, beaches, Firefly Bar and a workshop
+- Two missions: Across the Bay and the repeatable boat race Bay Slalom; one new character, Iris (she shares a body model with a passer-by)
+- GPS, map, traffic, pedestrians, saves, phone and three more postcards (19 in total) cover the bridge and the island. Leisure boats cruise the bay
+- The sea is now drawn finely around the camera and ends at x = 890 m instead of 300 m
+- Automated checks: 157 to 200
+
 ## 0.3.0 - Audit
 - New: crouching, first person on foot, indicators for the player and traffic, reversing lights, window size, interface volume, "Press once to run"
 - Your car keeps its damage and its place; loading puts Kai back at the wheel

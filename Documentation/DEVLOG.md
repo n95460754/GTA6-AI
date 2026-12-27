@@ -33,3 +33,11 @@
 - A check for the driver's head was added after a screenshot looked odd. It showed that every Solano driver in the city had their head through the roof.
 - The first indicators were boxes that stuck out of curved lamps. They are now cut from the lamp surface itself.
 - Godot's process-time monitors report peaks, so they were left out of the performance report.
+
+## Session 4
+**Boats, a bridge and an island.** The shapes are our own; pictures sent as inspiration were not copied and are not in the repository.
+
+- The first Barnacle in the tests did not move at all: a boat launched far from the camera was frozen to save time and stayed frozen with somebody at the wheel. Fixed.
+- The Skimmer reached 67 km/h instead of the planned 85 because three kinds of drag were added up twice. The drag is now worked out from the top speed.
+- A look at the exit log showed that every boat leaked an audio player inherited from the car. Fixed, with a permanent check.
+- Rough race times came from a scripted helm: 54 s. Gold is set at 65 s, silver at 82 s. A person should still try them.

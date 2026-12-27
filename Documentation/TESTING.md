@@ -10,10 +10,12 @@ One set by hand: `godot --headless --fixed-fps 60 --path game res://tests/run_te
 |---|---|---|
 | a | menu, settings, saves and corrupted-save recovery, movement | 25 passed, 0 failed |
 | b | streaming, vehicles, damage, traffic, pedestrians | 23 passed, 0 failed |
-| c | missions, shops, phone and HUD | 22 passed, 0 failed |
+| c | missions, shops, phone and HUD | 23 passed, 0 failed |
 | d | Port Halcyon ground, routes, traffic, water; the five chapter-two missions including failure and save/load | 38 passed, 0 failed |
 | e | regressions from the 0.3.0 audit, crouch, views, indicators, car rescue and persistence, traffic signals | 49 passed, 0 failed |
-| stress | cars thrown by physics, seed 1 (0.3.0), seeds 1 and 2 (0.2.0) | 0 thrown |
+| f | bridge and island: solid ground, GPS, place names, a real drive across, traffic, pedestrians | 11 passed, 0 failed |
+| g | boats: mooring, storm, boarding, handling, swimming, saves, rescue, sea limits, both boat missions really sailed | 31 passed, 0 failed |
+| stress | cars thrown by physics, now with the bridge and island, seeds 1, 2 and 3 | 0 thrown |
 
 ## Screenshots
 `godot --path game res://tests/visual.tscn -- out=/tmp/shots shots=menu,cafe,night preset=2 scale=1.0 frames=14 lang=bg`

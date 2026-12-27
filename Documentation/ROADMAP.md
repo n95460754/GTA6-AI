@@ -9,5 +9,6 @@
 - [x] 7. Story chapter 2 and more side activities
 - [ ] 7b. Story chapter 3, voice
 - [x] 8. New district: Port Halcyon
-- [ ] 8b. Wetlands and islands; boats that can be driven
+- [x] 8b. Boats that can be driven, a bridge and the island Lantern Key (0.4.0)
+- [ ] 8c. Wetlands and more islands
 - [ ] 9. Store-ready builds: signing, icons, localisation review

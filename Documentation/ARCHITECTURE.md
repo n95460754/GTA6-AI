@@ -13,8 +13,10 @@ World axes: +X west (ocean, sunset), +Z north, 1 unit = 1 m. Characters and vehi
 | World | `src/world/world.gd` | chunk streaming, sky, weather, signals, interactions |
 | City | `src/world/city.gd`, `mesh_kit.gd`, `materials.gd` | generates blocks, buildings and street furniture from seeds |
 | Port | `src/world/port.gd` | Port Halcyon: yards, warehouses, market, quay, cranes, lighthouse, ship |
+| Island | `src/world/key.gd` | Lantern Key, Lantern Bridge, docks and berths; heights, roads and names there. Its junctions are column 5 of the road graph |
 | Player | `src/characters/player.gd`, `human.gd` | movement, swimming, camera, vehicle entry, animation |
 | Vehicles | `src/vehicles/vehicle.gd` | ray-cast suspension car physics, damage, paint, sound |
+| Boats | `src/vehicles/boat.gd` (extends `Vehicle`), `src/ai/harbour.gd` | buoyancy at eight points on `World.water_height`, propeller, keel, mooring; boats at berths, the player's last boat, leisure boats |
 | AI | `src/ai/traffic.gd`, `src/ai/peds.gd` | lane traffic with signals; pedestrians with routes and crossings |
 | Missions | `src/missions/missions.gd`, `data/missions.json` | data-driven objectives, dialogue, rewards |
 | UI | `src/ui/*` | menu, HUD, phone, map, shop, settings, touch layout |
