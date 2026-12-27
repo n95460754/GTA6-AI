@@ -24,7 +24,7 @@ static func block(k: MeshKit, R: RandomNumberGenerator, i: int, j: int, x0: floa
 			_yard(k, R, z0, z1, j == 8)
 			if j == 8: _office(k, R)
 			else:
-				for q in 2: _warehouse(k, R, Vector3(-30, 0.15, z0 + 24 + q * 37), 14, 30, 0, FIRMS[q + 1])
+				for q in 2: _warehouse(k, R, Vector3(-30, 0.15, z0 + 24 + q * 37), 14, 30, 0, FIRMS[q + 1], j == 9 and q == 0)
 		1:
 			City.ground(k, "asphalt", c + Vector3.UP * 0.014, x1 - x0 - 10, z1 - z0 - 10)
 			for side in 2:
@@ -91,14 +91,22 @@ static func _office(k: MeshKit, R: RandomNumberGenerator) -> void:
 	k.prop("bench", c + Vector3(8.0, 0, 7.5), PI / 2)
 	k.lamps.append(c + Vector3(9.5, 3.4, 1.0))
 
-static func _warehouse(k: MeshKit, R: RandomNumberGenerator, c: Vector3, w: float, d: float, front: int, name: String) -> void:
+static func _warehouse(k: MeshKit, R: RandomNumberGenerator, c: Vector3, w: float, d: float, front: int, name: String, walk_in := false) -> void:
 	var brick := R.randf() < 0.45
 	var m := "brick" if brick else "corrugated"
 	var col: Color = Color(1, 0.94, 0.9) if brick else [Color(0.55, 0.66, 0.70), Color(0.74, 0.70, 0.60), Color(0.46, 0.58, 0.52), Color(0.70, 0.46, 0.38)][R.randi() % 4]
 	var H := R.randf_range(7.0, 9.0)
 	var F := City._faces(c, w, d)
 	var U := Vector3.UP
+	var bays := int(d / 7.0)
+	var gap := [d * 1.5 / bays - 2.1, 4.2]          # one roller door stands open
 	for f in 4:
+		if walk_in and f == front:
+			for q in [[0.0, gap[0]], [gap[0] + gap[1], d]]:
+				k.wall(m, F[f][0] + F[f][1] * q[0], F[f][1], U, q[1] - q[0], H, col)
+				k.wall("slab", F[f][0] + F[f][1] * q[0] + (F[f][1] as Vector3).cross(U) * 0.04, F[f][1], U, q[1] - q[0], 0.9, Color(0.8, 0.8, 0.78))
+			k.wall(m, F[f][0] + F[f][1] * gap[0] + U * 3.95, F[f][1], U, gap[1], H - 3.95, col)
+			continue
 		k.wall(m, F[f][0], F[f][1], U, F[f][2], H, col)
 		k.wall("slab", F[f][0] + (F[f][1] as Vector3).cross(U) * 0.04, F[f][1], U, F[f][2], 0.9, Color(0.8, 0.8, 0.78))
 	# gabled roof along Z
@@ -110,16 +118,19 @@ static func _warehouse(k: MeshKit, R: RandomNumberGenerator, c: Vector3, w: floa
 	k.quad("corrugated", c + Vector3(-hw, H - 0.2, -hd), c + Vector3(-hw, H - 0.2, hd), c + Vector3(0, H + p, hd), c + Vector3(0, H + p, -hd), Vector2.ZERO, Vector2(d, w / 2), rc)
 	k.quad(m, c + Vector3(-w / 2, H, d / 2), c + Vector3(w / 2, H, d / 2), c + Vector3(0.01, H + p, d / 2), c + Vector3(0, H + p, d / 2), Vector2.ZERO, Vector2(w, p), col)
 	k.quad(m, c + Vector3(w / 2, H, -d / 2), c + Vector3(-w / 2, H, -d / 2), c + Vector3(0, H + p, -d / 2), c + Vector3(0.01, H + p, -d / 2), Vector2.ZERO, Vector2(w, p), col)
-	k.solid(c + U * H / 2, Vector3(w, H, d))
+	if walk_in:
+		var x: float = gap[0] - d / 2
+		Interiors.room(k, "warehouse", Interiors.frame(c, F[front][1]), d, w, H - 0.2, H, [x, 4.2, 3.95], [[x, x + 4.2, 0.0, 3.95]], "concrete", "corrugated", Color(0.9, 0.9, 0.88), Color(0.62, 0.66, 0.68))
+	else: k.solid(c + U * H / 2, Vector3(w, H, d))
 	# roller doors, loading dock and high windows on the street side
 	var o: Vector3 = F[front][0]
 	var r: Vector3 = F[front][1]
 	var n := r.cross(U)
-	var bays := int(d / 7.0)
 	for b in bays:
 		var at := o + r * (d * (b + 0.5) / bays)
 		var dc: Color = PAINT[R.randi() % PAINT.size()].srgb_to_linear()
-		k.box("corrugated", at + n * 0.03 + U * 1.95, r.abs() * 4.2 + n.abs() * 0.12 + U * 3.9, dc)
+		if walk_in and b == 1: k.box("corrugated", at + n * 0.03 + U * 3.75, r.abs() * 4.2 + n.abs() * 0.12 + U * 0.5, dc)      # rolled up
+		else: k.box("corrugated", at + n * 0.03 + U * 1.95, r.abs() * 4.2 + n.abs() * 0.12 + U * 3.9, dc)
 		for s in [-1.0, 1.0]: k.box("paint", at + r * s * 2.2 + n * 0.08 + U * 2.0, r.abs() * 0.22 + n.abs() * 0.24 + U * 4.0, Color(0.85, 0.65, 0.10))
 		k.box("paint", at + n * 0.08 + U * 4.05, r.abs() * 4.62 + n.abs() * 0.24 + U * 0.24, Color(0.85, 0.65, 0.10))
 		k.quad("window", at - r * 1.5 + n * 0.05 + U * (H - 1.7), at + r * 1.5 + n * 0.05 + U * (H - 1.7), at + r * 1.5 + n * 0.05 + U * (H - 0.8), at - r * 1.5 + n * 0.05 + U * (H - 0.8), Vector2(b + 0.1, 0.2), Vector2(b + 0.9, 0.5), Color(1, 1, 1, R.randf()))

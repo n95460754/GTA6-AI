@@ -18,6 +18,8 @@ const SHORE := 62.0
 const PIER_Z := 150.0
 const CAFE := Vector3(-22.0, 0.15, 22.0)
 const GARAGE := Vector3(-124.0, 0.15, -130.0)
+const HOME := Vector3(-336.9, 0.17, 123.0)       ## Kai's house in Cypress Grove (centre)
+const DECK := Vector3(-252.0, 192.55, 56.0)      ## top of Solaria Tower
 const BOUTIQUE := Vector3(-124.0, 0.15, 60.0)
 const PASTEL := [Color(0.96, 0.78, 0.70), Color(0.72, 0.88, 0.84), Color(0.97, 0.90, 0.72), Color(0.92, 0.72, 0.78), Color(0.76, 0.84, 0.94), Color(0.95, 0.93, 0.88), Color(0.86, 0.80, 0.92)]
 const HOTELS := ["The Marabel", "Coraline", "Hotel Azure", "Seabright", "The Palomar", "Vista Mar", "Tidewater", "Solstice", "La Brisa", "Halcyon", "The Sandpiper", "Crestline", "Miramonte", "Bluewave", "The Alcove", "Sunset Royal", "Oleander", "The Lido Star", "Mariposa", "Opaline", "Portside", "The Regent Palm", "Costa Linda", "Lumina"]
@@ -289,20 +291,26 @@ static func win_wall(k: MeshKit, o: Vector3, r: Vector3, w: float, floors: int, 
 
 static func _abs(v: Vector3) -> Vector3: return v.abs()
 
-static func storefront(k: MeshKit, o: Vector3, r: Vector3, w: float, h: float, col: Color, seed: float, name := "", accent := Color(0.9, 0.3, 0.35)) -> void:
+static func storefront(k: MeshKit, o: Vector3, r: Vector3, w: float, h: float, col: Color, seed: float, name := "", accent := Color(0.9, 0.3, 0.35), open := false) -> void:
 	var n := r.cross(Vector3.UP)
 	var U := Vector3.UP
 	var bays := maxi(2, roundi(w / 2.6))
-	k.wall("stucco", o, r, U, w, 0.45, col * 0.55)
+	var gap := Interiors.bay(w)
+	if open:                    # a real shop floor behind real glass, see Interiors
+		for q in [[0.0, gap[0] + w / 2], [gap[0] + w / 2 + gap[1], w]]:
+			k.wall("stucco", o + r * q[0], r, U, q[1] - q[0], 0.45, col * 0.55)
+			k.wall("glass_rail", o - n * 0.12 + r * q[0] + U * 0.45, r, U, q[1] - q[0], h - 1.4)
+		k.wall("glass_rail", o - n * 0.12 + r * (gap[0] + w / 2) + U * 2.48, r, U, gap[1], h - 3.43)
+	else: k.wall("stucco", o, r, U, w, 0.45, col * 0.55)
 	k.wall("stucco", o + U * (h - 0.95), r, U, w, 0.95, col)
 	var g := o - n * 0.12
-	k.quad("shop", g + U * 0.45, g + r * w + U * 0.45, g + r * w + U * (h - 0.95), g + U * (h - 0.95), Vector2(0.02, 0.10), Vector2(maxf(1.0, w / 6.0) - 0.02, 0.86), Color(1, 1, 1, seed))
+	if not open: k.quad("shop", g + U * 0.45, g + r * w + U * 0.45, g + r * w + U * (h - 0.95), g + U * (h - 0.95), Vector2(0.02, 0.10), Vector2(maxf(1.0, w / 6.0) - 0.02, 0.86), Color(1, 1, 1, seed))
 	for b in bays + 1: k.box("metal_dark", o + r * (w * b / bays) + U * h * 0.45, _abs(r) * 0.09 + _abs(n) * 0.14 + U * h * 0.74, Color(0.10, 0.10, 0.11))
 	k.box("metal_dark", o + r * w * 0.5 + U * 2.45, _abs(r) * w + _abs(n) * 0.10 + U * 0.07, Color(0.10, 0.10, 0.11))
 	# door leaf
 	var dx := floorf(bays * 0.5) * w / bays
-	k.box("metal_dark", o + r * (dx + w / bays * 0.5) + U * 1.2 + n * 0.02, _abs(r) * 0.05 + _abs(n) * 0.10 + U * 2.4, Color(0.12, 0.12, 0.13))
-	k.doors.append([k.xf * (o + r * (dx + w / bays * 0.25) + n * 0.12), (k.xf.basis * n).normalized()])
+	if not open: k.box("metal_dark", o + r * (dx + w / bays * 0.5) + U * 1.2 + n * 0.02, _abs(r) * 0.05 + _abs(n) * 0.10 + U * 2.4, Color(0.12, 0.12, 0.13))
+	if not open: k.doors.append([k.xf * (o + r * (dx + w / bays * 0.25) + n * 0.12), (k.xf.basis * n).normalized()])
 	# awning
 	var stripes := maxi(4, int(w / 0.55))
 	for q in stripes:
@@ -327,7 +335,7 @@ static func roof(k: MeshKit, c: Vector3, w: float, d: float, col: Color, R: Rand
 static func _faces(c: Vector3, w: float, d: float) -> Array:
 	return [[c + Vector3(w / 2, 0, d / 2), Vector3.FORWARD, d], [c + Vector3(-w / 2, 0, -d / 2), Vector3.BACK, d], [c + Vector3(-w / 2, 0, d / 2), Vector3.RIGHT, w], [c + Vector3(w / 2, 0, -d / 2), Vector3.LEFT, w]]
 
-static func hotel(k: MeshKit, R: RandomNumberGenerator, c: Vector3, w: float, d: float, floors: int, front: int, name: String) -> void:
+static func hotel(k: MeshKit, R: RandomNumberGenerator, c: Vector3, w: float, d: float, floors: int, front: int, name: String, walk_in := false) -> void:
 	var col: Color = PASTEL[R.randi() % PASTEL.size()]
 	var trim := Color(0.97, 0.96, 0.93)
 	var neon: Color = [Color(1, 0.25, 0.45), Color(0.2, 0.85, 1), Color(1, 0.55, 0.15), Color(0.5, 1, 0.75), Color(0.85, 0.4, 1)][R.randi() % 5]
@@ -341,14 +349,15 @@ static func hotel(k: MeshKit, R: RandomNumberGenerator, c: Vector3, w: float, d:
 		var r: Vector3 = F[f][1]
 		var L: float = F[f][2]
 		var main := f == front
-		if main or f == (front ^ 1): storefront(k, o, r, L, gh, col, seed, "", neon.lerp(Color.WHITE, 0.2))
+		if main or f == (front ^ 1): storefront(k, o, r, L, gh, col, seed, "", neon.lerp(Color.WHITE, 0.2), main and walk_in)
 		else: k.wall("stucco", o, r, Vector3.UP, L, gh, col)
 		win_wall(k, o + Vector3.UP * gh, r, L, floors, fh, maxi(2, roundi(L / 3.5)), col, {"seed": fposmod(seed + f * 0.23, 1.0), "balcony": bal if main else 0, "brow": main and bal != 2, "trim": trim, "win": 0.62 if main else 0.42})
 	var H := gh + fh * floors
 	var top := c + Vector3.UP * H
 	k.box("stucco", c + Vector3.UP * (gh + 0.05), Vector3(w + 0.5, 0.35, d + 0.5), trim)
 	roof(k, top, w, d, trim, R)
-	k.solid(c + Vector3.UP * H / 2, Vector3(w, H, d))
+	if walk_in: Interiors.shopfront(k, "hotel", Interiors.frame(c, F[front][1]), F[front][2], w, gh, H)
+	else: k.solid(c + Vector3.UP * H / 2, Vector3(w, H, d))
 	# signature vertical fin with neon name
 	var r: Vector3 = F[front][1]
 	var n := r.cross(Vector3.UP)
@@ -380,7 +389,7 @@ static func _beachfront(k: MeshKit, R: RandomNumberGenerator, x0: float, z0: flo
 		if j == 4 and q == 0:
 			_cafe(k, Vector3(CAFE.x, 0.15, z + L / 2), L)
 		else:
-			hotel(k, R, c, 18.0, L - 1.5, R.randi_range(3, 9), 0, HOTELS[(j * 3 + q) % HOTELS.size()])
+			hotel(k, R, c, 18.0, L - 1.5, R.randi_range(3, 9), 0, HOTELS[(j * 3 + q) % HOTELS.size()], j == 4 and q == 1)
 		z += L
 		q += 1
 	# pool court behind the hotels
@@ -401,7 +410,7 @@ static func _beachfront(k: MeshKit, R: RandomNumberGenerator, x0: float, z0: flo
 		_shop(k, R, Vector3(x0 + 5.5 + 6.5, 0.15, z + L / 2), 13.0, L, R.randi_range(1, 4), 1)
 		z += L
 
-static func _shop(k: MeshKit, R: RandomNumberGenerator, c: Vector3, w: float, d: float, up: int, front: int, name := "") -> void:
+static func _shop(k: MeshKit, R: RandomNumberGenerator, c: Vector3, w: float, d: float, up: int, front: int, name := "", walk_in := "") -> void:
 	var brick := R.randf() < 0.3
 	var col: Color = Color(1, 0.93, 0.88) if brick else PASTEL[R.randi() % 7] * R.randf_range(0.82, 1.0)
 	col.a = 1.0
@@ -412,7 +421,7 @@ static func _shop(k: MeshKit, R: RandomNumberGenerator, c: Vector3, w: float, d:
 	var opt := {"seed": seed, "mat": "brick" if brick else "stucco", "win": 0.5, "balcony": 1 if R.randf() < 0.35 else 0}
 	for f in 4:
 		var side := f == front
-		if side: storefront(k, F[f][0], F[f][1], F[f][2], 4.2, col, seed, name, acc)
+		if side: storefront(k, F[f][0], F[f][1], F[f][2], 4.2, col, seed, name, acc, walk_in != "")
 		else: k.wall(opt.mat, F[f][0], F[f][1], Vector3.UP, F[f][2], 4.2, col)
 		if up > 0:
 			var op2 := opt.duplicate()
@@ -421,7 +430,8 @@ static func _shop(k: MeshKit, R: RandomNumberGenerator, c: Vector3, w: float, d:
 	var H := 4.2 + up * 3.2
 	k.box("stucco", c + Vector3.UP * (H + 0.02), Vector3(w + 0.3, 0.3, d + 0.3), Color(0.95, 0.94, 0.9))
 	roof(k, c + Vector3.UP * (H + 0.16), w, d, col, R, up > 1)
-	k.solid(c + Vector3.UP * H / 2, Vector3(w, H, d))
+	if walk_in != "": Interiors.shopfront(k, walk_in, Interiors.frame(c, F[front][1]), F[front][2], w, 4.2, H)
+	else: k.solid(c + Vector3.UP * H / 2, Vector3(w, H, d))
 
 static func _lounger(k: MeshKit, p: Vector3, yaw: float, col: Color) -> void:
 	var keep := k.xf
@@ -498,9 +508,9 @@ static func _parking(k: MeshKit, R: RandomNumberGenerator, c: Vector3, w: float,
 			if R.randf() < 0.08: k.prop("covered_car", Vector3(c.x + s * (w / 2 - 3.0), c.y, z + 1.45), PI / 2)
 
 static func _boutique_block(k: MeshKit, R: RandomNumberGenerator, x0: float, z0: float, x1: float, z1: float) -> void:
-	_shop(k, R, Vector3(x1 - 5.5 - 8, 0.15, 60), 16, 20, 1, 0, "Threadline")
+	_shop(k, R, Vector3(x1 - 5.5 - 8, 0.15, 60), 16, 20, 1, 0, "Threadline", "clothes")
 	_shop(k, R, Vector3(x1 - 5.5 - 8, 0.15, 28), 16, 24, 2, 0, "Moonlight Cinema")
-	_shop(k, R, Vector3(x1 - 5.5 - 8, 0.15, 82), 16, 14, 0, 0, "Papaya Juice")
+	_shop(k, R, Vector3(x1 - 5.5 - 8, 0.15, 82), 16, 14, 0, 0, "Papaya Juice", "juice")
 	for q in 4: _shop(k, R, Vector3(x0 + 13.5, 0.15, 21 + q * 19.0), 16, 18, R.randi_range(0, 3), 1)
 	tower(k, Vector3((x0 + x1) / 2, 0.15, 50), 22, 30, 38, "e", Color.WHITE, 0.4)
 
@@ -567,9 +577,24 @@ static func _downtown(k: MeshKit, R: RandomNumberGenerator, c: Vector3, j: int) 
 	var main := c + Vector3(8, 0, 6)
 	# lobby podium
 	var F := _faces(main, 40, 40)
-	for f in 4: storefront(k, F[f][0], F[f][1], F[f][2], 6.0, Color(0.82, 0.82, 0.84), seed, ["Vice National", "Meridian One", "Coastline Media", "Harbour Trust", "Solaria Tower", "Blue Mangrove", "Atlas Freight", "City Records"][j] if f == 0 else "", Color(0.30, 0.38, 0.46))
+	for f in 4: storefront(k, F[f][0], F[f][1], F[f][2], 6.0, Color(0.82, 0.82, 0.84), seed, ["Vice National", "Meridian One", "Coastline Media", "Harbour Trust", "Solaria Tower", "Blue Mangrove", "Atlas Freight", "City Records"][j] if f == 0 else "", Color(0.30, 0.38, 0.46), f == 0 and j == 4)
 	k.box("stucco", main + Vector3.UP * 6.2, Vector3(41, 0.5, 41), Color(0.88, 0.88, 0.9))
-	k.solid(main + Vector3.UP * 3.1, Vector3(40, 6.2, 40))
+	if j == 4:
+		Interiors.shopfront(k, "lobby", Interiors.frame(main, F[0][1]), 40, 40, 6.0, 6.2)
+		var top := main + Vector3.UP * (h + 6.4)        # viewing deck
+		ground(k, "deck", top + Vector3.UP * 0.02, 25.6, 25.6, Color(1.0, 0.86, 0.70))
+		for s in [-1.0, 1.0]:
+			for a in [Vector3.RIGHT, Vector3.BACK]:
+				var e: Vector3 = a * s * 12.8
+				var l: Vector3 = Vector3.UP.cross(a).abs()
+				k.box("glass_rail", top + e + Vector3.UP * 0.65, l * 25.6 + a * 0.05 + Vector3.UP * 1.2)
+				k.box("chrome", top + e + Vector3.UP * 1.28, l * 25.6 + a * 0.08 + Vector3.UP * 0.07, Color(0.7, 0.7, 0.72), true)
+				k.solid(top + e + Vector3.UP * 2.5, l * 25.6 + a * 0.3 + Vector3.UP * 5.0)
+				k.prop("painted_wooden_bench", top + a * s * 8.2, atan2(a.x * s, a.z * s))
+				k.lamps.append(top + a * s * 10.0 + Vector3.UP * 3.0)
+				k.box("neon", top + a * s * 7.05 + Vector3.UP * 2.4, l * 6.0 + a * 0.05 + Vector3.UP * 0.08, Color(1.0, 0.8, 0.5) * 0.7, true)
+		k.box("metal_dark", top + Vector3(7.05, 1.2, 0), Vector3(0.1, 2.4, 2.0), Color(0.75, 0.76, 0.78))
+	else: k.solid(main + Vector3.UP * 3.1, Vector3(40, 6.2, 40))
 	tower(k, main + Vector3.UP * 6.4, 34, 34, h * 0.72, fac, tint, seed)
 	tower(k, main + Vector3.UP * (6.4 + h * 0.72), 26, 26, h * 0.28, fac, tint, seed)
 	k.box("metal_dark", main + Vector3.UP * (h + 8.4), Vector3(14, 4, 14), Color(0.3, 0.32, 0.35))
@@ -592,20 +617,28 @@ static func _homes(k: MeshKit, R: RandomNumberGenerator, x0: float, z0: float, x
 		for side in 2:
 			for q in 3:
 				var c := Vector3(x1 - 20 if side == 0 else x0 + 20, 0.17, z0 + 16 + q * 27.0)
-				_villa(k, R, c, 0 if side == 0 else 1)
+				_villa(k, R, c, 0 if side == 0 else 1, j == 5 and side == 0 and q == 0)
 	for q in 26:
 		var p := Vector3(R.randf_range(x0 + 7, x1 - 7), 0.16, R.randf_range(z0 + 7, z1 - 7))
-		k.prop(["shrub_03", "shrub_04", "fern_02", "shrub_02"][R.randi() % 4], p, R.randf() * TAU, R.randf_range(0.8, 1.5))
+		var plant := [["shrub_03", "shrub_04", "fern_02", "shrub_02"][R.randi() % 4], R.randf() * TAU, R.randf_range(0.8, 1.5)]
+		if k.rooms.any(func(o: Dictionary) -> bool: return absf(p.x - o.xf.origin.x) < 9.0 and absf(p.z - o.xf.origin.z) < 10.0): continue       # not in the living room
+		k.prop(plant[0], p, plant[1], plant[2])
 	for q in 6: k.prop(["palm_c", "palm_a", "palm_fan"][q % 3], Vector3((x0 + x1) / 2 + R.randf_range(-6, 6), 0.16, z0 + 10 + q * 13.0), R.randf() * TAU, R.randf_range(0.8, 1.1))
 
-static func _villa(k: MeshKit, R: RandomNumberGenerator, c: Vector3, front: int) -> void:
+static func _villa(k: MeshKit, R: RandomNumberGenerator, c: Vector3, front: int, walk_in := false) -> void:
 	var w := 13.0
 	var d := R.randf_range(13, 17)
 	var fl := R.randi_range(1, 2)
 	var col: Color = PASTEL[R.randi() % 7]
 	var F := _faces(c, w, d)
 	var H := fl * 3.3
-	for f in 4: win_wall(k, F[f][0], F[f][1], F[f][2], fl, 3.3, maxi(2, roundi(F[f][2] / 4.0)), col, {"seed": R.randf(), "win": 0.46, "tall": 0.55, "sill": 0.22, "balcony": 1 if f == front else 0})
+	for f in 4:
+		var opt := {"seed": R.randf(), "win": 0.46, "tall": 0.55, "sill": 0.22, "balcony": 1 if f == front else 0}
+		if walk_in and f == front:
+			if fl > 1: win_wall(k, F[f][0] + Vector3.UP * 3.3, F[f][1], F[f][2], fl - 1, 3.3, maxi(2, roundi(F[f][2] / 4.0)), col, opt)
+			Interiors.home_front(k, Interiors.frame(c, F[f][1]), F[f][2], w, 3.0, H, col)
+			k.wall("stucco", F[f][0] + Vector3.UP * 3.0, F[f][1], Vector3.UP, F[f][2], 0.3, col)
+		else: win_wall(k, F[f][0], F[f][1], F[f][2], fl, 3.3, maxi(2, roundi(F[f][2] / 4.0)), col, opt)
 	# hipped tile roof
 	var o := 0.8
 	var a := Vector3(-w / 2 - o, H - 0.1, d / 2 + o)
@@ -620,11 +653,11 @@ static func _villa(k: MeshKit, R: RandomNumberGenerator, c: Vector3, front: int)
 	k.quad("clay", c + b, c + e, c + r1, c + r0, Vector2.ZERO, Vector2(d, 7), t)
 	k.quad("clay", c + g, c + a, c + r0, c + r1, Vector2.ZERO, Vector2(d, 7), t)
 	k.quad("stucco", c + g, c + e, c + b, c + a, Vector2.ZERO, Vector2(w, d), Color(0.9, 0.9, 0.88))
-	k.solid(c + Vector3.UP * H / 2, Vector3(w, H, d))
+	if not walk_in: k.solid(c + Vector3.UP * H / 2, Vector3(w, H, d))
 	# driveway, porch and pool
 	var s := 1.0 if front == 0 else -1.0
 	ground(k, "concrete", c + Vector3(s * 10.5, 0.02, d / 2 - 2.5), 8, 4)
-	k.box("wood", c + Vector3(s * (w / 2 + 0.08), 1.1, d / 2 - 5.5), Vector3(0.12, 2.2, 1.1), Color(0.45, 0.28, 0.16))
+	if not walk_in: k.box("wood", c + Vector3(s * (w / 2 + 0.08), 1.1, d / 2 - 5.5), Vector3(0.12, 2.2, 1.1), Color(0.45, 0.28, 0.16))
 	ground(k, "tiles", c + Vector3(-s * 11.0, 0.02, 0), 7, 10)
 	ground(k, "pool", c + Vector3(-s * 11.0, 0.04, 0), 4, 7)
 	k.prop("plastic_monobloc_chair_01", c + Vector3(-s * 8.4, 0.02, 3.5), R.randf() * TAU)

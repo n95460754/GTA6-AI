@@ -577,11 +577,12 @@ func open_shop(kind: String) -> void:
 
 func _shop(v: Control, kind: String) -> void:
 	UI.clear(v)
-	v.add_child(UI.label("Threadline" if kind == "clothes" else tr("Rex's Garage"), 32, UI.SAND, "Oswald_500"))
+	v.add_child(UI.label({"clothes": "Threadline", "wardrobe": tr("Wardrobe")}.get(kind, tr("Rex's Garage")), 32, UI.SAND, "Oswald_500"))
 	v.add_child(UI.label("$%d" % Game.money, 20, UI.SUN, "Inter_700"))
 	var list := UI.vbox(6)
-	if kind == "clothes":
+	if kind in ["clothes", "wardrobe"]:
 		for o in [["kai", "Everyday Kai", "The outfit you came home in.", 0], ["kai_b", "Boardwalk", "Light, loud and made for the pier.", 90], ["kai_c", "Night Shift", "Sharper cut for downtown.", 160]]:
+			if kind == "wardrobe" and not o[0] in Game.outfits: continue
 			var have: bool = o[0] in Game.outfits
 			var b := UI.button("%s   %s\n%s" % [tr(o[1]), (tr("Wearing") if Game.outfit == o[0] else tr("Wear")) if have else "$%d" % o[3], tr(o[2])], func() -> void:
 				if not have:
@@ -616,6 +617,21 @@ func _shop(v: Control, kind: String) -> void:
 				b.add_theme_stylebox_override("hover", UI.box(sc.lightened(0.15), 5))
 				g.add_child(b)
 			list.add_child(g)
+			if car == Game.world.traffic.owned_car:        # extras are remembered for owned cars only
+				for part in [[tr("Wheels") + "   $60", Vehicle.RIMS, car.rim, 60, 0], [tr("Window tint") + "   $45", Vehicle.TINTS, car.tint, 45, 1]]:
+					list.add_child(UI.label(part[0], 15, UI.MUTE))
+					var row := UI.hbox(6)
+					for i in part[1].size():
+						var b := UI.button(tr(part[1][i][0]), func() -> void:
+							if not Game.pay(-part[3]): return
+							car.set_mods(i if part[4] == 0 else car.rim, i if part[4] == 1 else car.tint)
+							Game.car_mods[car.id] = [car.rim, car.tint]
+							_shop(v, kind))
+						b.disabled = i == part[2]
+						b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+						b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+						row.add_child(b)
+					list.add_child(row)
 		else: list.add_child(UI.label(tr("Bring your car to the forecourt for repairs and paint."), 15, UI.MUTE))
 		list.add_child(UI.label(tr("Vehicles"), 20, UI.SAND, "Oswald_500"))
 		for id in ["solano", "porter", "mesa", "vireo"]:

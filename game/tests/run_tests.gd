@@ -1834,3 +1834,175 @@ func _k() -> void:
 
 func _l() -> void:
 	await _game()
+	_empty_streets()
+	# doors: the panel is cut out, swings and is put back
+	var bad := []
+	var slow := 0
+	for kind in CarDoor.GAPS:
+		var vis := Vehicle.visual(kind, Color.RED)
+		add_child(vis.root)
+		var whole: Mesh = vis.body.mesh
+		var tri := func(m: Mesh) -> int:
+			var n := 0
+			for i in m.get_surface_count(): n += m.surface_get_array_index_len(i)
+			return n
+		for side in [-1, 1]:
+			var d := CarDoor.swing(vis.body, kind, side, 60.0)
+			var leaf := 0
+			for q in CarDoor.cut(kind, whole, side)[0]: leaf += q[1].size()
+			if leaf < 60 or tri.call(vis.body.mesh) + leaf != tri.call(whole): bad.append([kind, side, leaf])
+			var box: AABB = d.get_child(0).mesh.get_aabb()
+			slow = maxi(slow, d.get_meta("usec", 0))
+			if box.size.z < 0.7 or box.size.z > 1.45 or box.size.y < 0.7: bad.append([kind, side, box.size])
+			CarDoor.shut(vis.body)
+			if vis.body.mesh != whole: bad.append([kind, side, "not put back"])
+		vis.root.free()
+	ok(bad.is_empty(), "both front doors of every car open and close", bad if bad else "%.1f ms at most" % (slow / 1000.0))
+	var T: Node3D = W.traffic
+	P.teleport(Vector3(-108, 0.2, 40), PI)
+	var car: Vehicle = T.deliver_owned("solano", P.global_position)
+	await secs(0.5)
+	var home_mesh: Mesh = car._body.mesh
+	var swung := false
+	P.enter_vehicle(car)
+	for q in 400:
+		await get_tree().physics_frame
+		swung = swung or car._body.mesh != home_mesh
+		if P.vehicle == car and not P._busy: break
+	await secs(1.6)
+	ok(swung and P.vehicle == car and car._body.mesh == home_mesh, "getting in opens the driver's door and shuts it again")
+	# instruments
+	P.cam_mode = 2
+	P.touch_move = Vector2(0, -1)
+	await until(func() -> bool: return car.speed_kmh() > 25.0, 6.0)
+	await get_tree().process_frame
+	var cl := car.cluster
+	var sp: float = cl.mat.get_shader_parameter("speed") * Cluster.TOP.solano if cl else -1.0
+	ok(cl != null and cl.visible and absf(sp - car.speed_kmh()) < 6.0 and cl.mat.get_shader_parameter("rpm") > 0.1 and cl.kmh.text.to_int() > 15, "the dashboard shows real speed, engine speed and gear", [sp, car.speed_kmh(), cl.gear.text if cl else ""])
+	P.touch_move = Vector2.ZERO
+	P.cam_mode = 0
+	# rims and tint: bought, kept, saved and loaded
+	car.linear_velocity = Vector3.ZERO
+	car.set_mods(2, 1)
+	Game.car_mods["solano"] = [2, 1]
+	var rim: StandardMaterial3D
+	for i in car.wheels[0].node.mesh.get_surface_count():
+		if car.wheels[0].node.mesh.surface_get_material(i).resource_name == "rim": rim = car.wheels[0].node.get_surface_override_material(i)
+	ok(rim and rim.albedo_color.is_equal_approx(Vehicle.RIMS[2][1]) and is_equal_approx(car._glass_m[0].albedo_color.a, Vehicle.TINTS[1][1]), "wheel colour and window tint are applied")
+	var text := JSON.stringify(Game.to_dict())
+	P.exit_vehicle(true)
+	T.remove_owned() if T.has_method("remove_owned") else null
+	Game.car_mods = {}
+	Game.car_mods = JSON.parse_string(text).car_mods
+	car = T.deliver_owned("solano", P.global_position)
+	ok(car.rim == 2 and car.tint == 1, "wheel colour and tint survive a save", [car.rim, car.tint])
+	Game.car_mods = {"solano": "broken"}
+	car = T.deliver_owned("solano", P.global_position)
+	ok(car.rim == 0, "damaged extras in a save are ignored")
+	# rooms
+	var I: Interiors = W.interiors
+	var kinds := I.rooms.map(func(r: Dictionary) -> String: return r.kind)
+	kinds.sort()
+	ok(kinds == ["clothes", "home", "hotel", "juice", "lobby", "warehouse"], "six buildings can be entered", kinds)
+	Game.clock = 12.0
+	Game.lock_weather = true
+	bad = []
+	for r in I.rooms:
+		var x: Transform3D = r.xf
+		var yaw := x.basis.get_euler().y
+		P.teleport(x * Vector3(r.door, 0.1, r.d / 2 + 2.6), yaw)
+		P.yaw = yaw
+		P.touch_move = Vector2(0, -1)
+		var ok_in := await until(func() -> bool: return I.here == r and (x.affine_inverse() * P.global_position).z < r.d / 2 - 2.5, 6.0)
+		if not ok_in: bad.append([r.kind, "in", x.affine_inverse() * P.global_position])
+		P.touch_move = Vector2.ZERO
+		await secs(0.1)
+		P.yaw = yaw + PI
+		P.touch_move = Vector2(0, -1)
+		if not await until(func() -> bool: return (x.affine_inverse() * P.global_position).z > r.d / 2 + 1.0, 6.0): bad.append([r.kind, "out", x.affine_inverse() * P.global_position])
+		P.touch_move = Vector2.ZERO
+	ok(bad.is_empty(), "walking in and out through every door", bad)
+	# walls hold: nobody walks in through a wall
+	bad = []
+	for r in I.rooms:
+		for way in [[Vector3(r.w / 2 + 1.2, 0.1, 0), PI / 2], [Vector3(0, 0.1, -r.d / 2 - 1.2), PI], [Vector3(-r.w / 2 - 1.2, 0.1, 0), -PI / 2]]:
+			var from: Vector3 = r.xf * (way[0] as Vector3)
+			var hit := get_world_3d_hit(from + Vector3.UP, r.xf * Vector3(0, 1.1, 0))
+			if hit == {} or not I.at(hit.position - (r.xf * Vector3(0, 1.1, 0) - from).normalized() * 0.1).is_empty(): bad.append([r.kind, way[1]])
+	ok(bad.is_empty(), "the other walls are solid", bad)
+	Game.set_weather("Heavy rain", true)
+	P.teleport(I.find("juice").xf * Vector3(0, 0.1, -0.5))
+	await secs(0.5)
+	var dry: bool = not W.rain.visible
+	P.teleport(Vector3(-104, 0.2, 70))
+	await secs(0.5)
+	ok(dry and W.rain.visible, "it rains outside and not inside")
+	Game.set_weather("Clear", true)
+	# opening hours
+	var shop := I.find("clothes")
+	Game.clock = 23.0
+	P.teleport(shop.xf * Vector3(shop.door, 0.1, shop.d / 2 + 2.6), shop.xf.basis.get_euler().y)
+	P.yaw = P.rotation.y
+	P.touch_move = Vector2(0, -1)
+	await secs(2.0)
+	ok(I.here.is_empty() and shop.open < 0.05, "the shop is locked at night", [shop.open, I.here.get("kind", "outside"), W.peds.list.size()])
+	P.touch_move = Vector2.ZERO
+	P.teleport(shop.xf * Vector3(shop.door, 0.1, 0))
+	await secs(0.3)
+	P.yaw = shop.xf.basis.get_euler().y + PI
+	P.touch_move = Vector2(0, -1)
+	ok(await until(func() -> bool: return I.here.is_empty(), 8.0), "but nobody gets locked in")
+	P.touch_move = Vector2.ZERO
+	# what can be done inside
+	Game.clock = 12.0
+	Game.money = 200
+	var use := func(kind: String, n: int) -> bool:
+		var r := I.find(kind)
+		P.teleport(r.xf * (r.acts[n][1] as Vector3) + Vector3.UP * 0.1)
+		await secs(0.4)
+		var there: bool = P.current_interact.get("label", "") == r.acts[n][0]
+		if there: P.do_interact()
+		await secs(0.2)
+		return there
+	var did: bool = await use.call("clothes", 0)
+	ok(did and main.hud.overlay != null, "Threadline sells clothes at its counter")
+	main.hud.close()
+	Game.energy = 30.0
+	did = await use.call("juice", 0)
+	ok(did and Game.energy > 99.0 and Game.money == 186, "a papaya bowl restores energy", [Game.energy, Game.money])
+	var day := Game.day
+	did = await use.call("hotel", 0)
+	ok(did and Game.day == day + 1 and absf(Game.clock - 7.5) < 0.1 and Game.money == 146, "a hotel room lasts until the next morning", [Game.day, Game.clock, Game.money])
+	did = await use.call("lobby", 0)
+	ok(did and P.global_position.y > 190.0 and P.is_on_floor(), "the lift reaches the viewing deck", P.global_position)
+	P.yaw = -PI / 2
+	P.touch_move = Vector2(0, -1)
+	P.touch_run = true
+	for q in 6:
+		P._jump() if P.has_method("_jump") else null
+		await secs(0.5)
+	P.touch_move = Vector2.ZERO
+	P.touch_run = false
+	ok(P.global_position.y > 190.0, "nobody falls off the deck", P.global_position)
+	P.teleport(Interiors.deck() + Vector3(-2.6, 0.1, 0))
+	await secs(0.4)
+	P.do_interact()
+	await secs(0.3)
+	ok(I.here.get("kind", "") == "lobby", "and the lift goes down again")
+	Game.clock = 22.0
+	did = await use.call("home", 0)
+	ok(did and absf(Game.clock - 7.5) < 0.1, "Kai sleeps at home")
+	# visitors walk around and leave through the door
+	Game.clock = 12.0
+	W.peds.max_override = -1
+	W.peds.clear()
+	P.teleport(I.find("juice").xf * Vector3(3.0, 0.1, 2.0))
+	await secs(0.4)
+	var v: Node3D = W.peds.browse(I.find("juice"))
+	v.timer = 0.1
+	v.leg = v.door[2].size() - 1
+	v.target = v.door[2][v.leg]
+	var out := await until(func() -> bool: return is_instance_valid(v) and v.state in ["leave", "walk"], 40.0)
+	ok(out and I.at(v.global_position).is_empty(), "visitors look around and walk out through the door", v.state if is_instance_valid(v) else "gone")
+
+func get_world_3d_hit(a: Vector3, b: Vector3) -> Dictionary: return W.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, 1))

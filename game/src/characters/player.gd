@@ -392,7 +392,13 @@ func enter_vehicle(v: Vehicle, instant := false) -> void:
 				tw.tween_property(self, "global_position", p, d.length() / 3.2)
 			at = p
 		var door := at
-		tw.tween_interval(0.02)
+		tw.tween_callback(func() -> void:
+			human.play("idle")
+			if v is Boat or not is_instance_valid(v): return
+			rotation.y = v.global_rotation.y - PI / 2
+			v.swing_door(-1, 0.75)
+			Audio.at("door", door, -3.0, 1.12))
+		tw.tween_interval(0.02 if v is Boat else 0.42)
 		human.locomote(3.2)
 		await tw.finished
 		if not is_inside_tree(): return
@@ -400,7 +406,6 @@ func enter_vehicle(v: Vehicle, instant := false) -> void:
 			_busy = false         # the car left or was taken while walking to it
 			_solid_again()
 			return
-		if not v is Boat: Audio.at("door", door)
 	crouched = false
 	swimming = false
 	$Shape.shape.height = TALL
@@ -457,7 +462,9 @@ func exit_vehicle(force := false) -> void:
 	rotation = Vector3(0, v.global_rotation.y, 0)
 	_solid_again()
 	reset_physics_interpolation()
-	if not v is Boat: Audio.at("door", spot)
+	if not v is Boat:
+		Audio.at("door", spot, -3.0, 1.12)
+		if not force and v.to_local(spot).x < 0.0: v.swing_door(-1, 0.4)
 
 ## Free place to stand next to a car: the given side first, then the other, behind, in front.
 ## A place on the far side of a wall does not count. With nowhere to go Kai climbs onto the roof.
@@ -490,7 +497,10 @@ func ride_in(car: Node3D, instant := false) -> bool:
 				_move.tween_callback(func() -> void: rotation.y = atan2(-d.x, -d.z))
 				_move.tween_property(self, "global_position", p, d.length() / 3.2)
 			at = p
-		_move.tween_interval(0.02)
+		_move.tween_callback(func() -> void:
+			human.play("idle")
+			if is_instance_valid(car): CarDoor.swing(car.vis.body, car.kind, 1, 0.75))
+		_move.tween_interval(0.42)
 		human.locomote(3.2)
 		await _move.finished
 		if not is_inside_tree(): return false
@@ -498,7 +508,7 @@ func ride_in(car: Node3D, instant := false) -> bool:
 			_busy = false
 			_solid_again()
 			return false
-		Audio.at("door", at)
+		Audio.at("door", at, -3.0, 1.12)
 	ride = car
 	human.reparent(car, false)
 	human.position = Vehicle.beside_driver(car.vis.seat) + Vehicle.seat_offset(car.kind, human.pelvis_rest())
@@ -523,7 +533,8 @@ func leave_ride() -> void:
 	rotation = Vector3(0, car.global_rotation.y, 0)
 	_solid_again()
 	reset_physics_interpolation()
-	Audio.at("door", global_position)
+	Audio.at("door", global_position, -3.0, 1.12)
+	if car.to_local(global_position).x > 0.0: CarDoor.swing(car.vis.body, car.kind, 1, 0.4)
 
 func _drive_input() -> void:
 	var iv := move_vec()

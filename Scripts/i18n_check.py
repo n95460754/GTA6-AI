@@ -5,6 +5,8 @@ for f in glob.glob("src/**/*.gd",recursive=True):
     t=open(f,encoding="utf8").read()
     S|=set(re.findall(r'(?:\btr|translate|toast\.emit|\bfail)\("((?:[^"\\]|\\.)+)"',t))
     if f.endswith("world.gd"): S|=set(re.findall(r'add_interact\([^"]*?"([^"]+)"',t))|set(re.findall(r'progress\.emit\([^"]*"([^"]+)"',t))
+    if f.endswith("interiors.gd"): S|={x for m in re.findall(r"o\.acts = (\[\[.*\]\])",t) for x in re.findall(r'"([^"]+)"',m)}|set(re.findall(r'add_interact\([^"]*?"([^"]+)"',t))|set(re.findall(r'_lift\(.*?"([^"]+)"\)',t))
+    if f.endswith("vehicle.gd"): S|={x for m in re.findall(r"const (?:RIMS|TINTS) := (\[\[.*\]\])",t) for x in re.findall(r'"([^"]+)"',m)}
     if f.endswith("settings_panel.gd"):
         a=t[t.index("const TABS"):t.index("var body")]
         S|={x for x in re.findall(r'"([^"]*)"',a) if re.search(r"[A-Z][a-z]|Off|On",x) and not re.fullmatch(r"[a-z_]+",x)}

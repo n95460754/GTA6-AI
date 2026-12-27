@@ -70,6 +70,17 @@ const DEF := {
 	"controls": {"pos": [3, 0.2, 24], "yaw": 1.571, "clock": 17.2, "ui": "controls"},
 	"tanks": {"pos": [-201, 0.3, 512], "yaw": 2.0, "clock": 17.0},
 	"ambulance": {"pos": [-106, 0.2, 22], "yaw": 3.0, "clock": 19.9, "amb": true},
+	"cardoor": {"pos": [-101, 0.2, 40], "yaw": 3.14, "clock": 15.0, "car": "solano", "door": -1, "look": -2.2, "mods": [2, 2]},
+	"cardoor2": {"pos": [-101, 0.2, 40], "yaw": 3.14, "clock": 15.0, "car": "porter", "door": 1, "look": 2.3},
+	"gauges": {"pos": [-101, 0.2, 40], "yaw": 3.14, "clock": 15.0, "car": "solano", "cam": 2, "down": -0.45},
+	"in_clothes": {"pos": [-124.6, 0.2, 60], "yaw": 1.75, "clock": 14.0},
+	"in_juice": {"pos": [-124.8, 0.2, 80], "yaw": 1.3, "clock": 12.0},
+	"in_hotel": {"room": "hotel", "clock": 20.5},
+	"in_lobby": {"room": "lobby", "clock": 16.0},
+	"in_ware": {"room": "warehouse", "clock": 11.0},
+	"in_home": {"room": "home", "clock": 9.0},
+	"home_out": {"pos": [-322, 0.2, 116], "yaw": 2.0, "clock": 15.0},
+	"deckview": {"pos": [-241.0, 192.7, 56], "yaw": -1.2, "clock": 18.4},
 	"sprint": {"pos": [3, 0.2, 40], "yaw": 2.2, "clock": 16.5, "sprint": true},
 	"touch": {"pos": [3, 0.2, 24], "yaw": 1.571, "clock": 17.2, "touch": true},
 }
@@ -100,6 +111,13 @@ func _ready() -> void:
 func _shot(main: Node, n: String, d: Dictionary, a: Dictionary) -> void:
 	if d.has("menu_ui"): main.menu._settings("Graphics")
 	if d.has("shot"): main._shot = d.shot
+	if d.has("room"):                # just inside the door, looking in
+		if not is_instance_valid(main.player): await main.enter_game({})
+		var r: Dictionary = Game.world.interiors.find(d.room)
+		var at: Vector3 = r.xf * Vector3(r.door, 0.05, r.d / 2 - 3.4)
+		d = d.duplicate()
+		d.pos = [at.x, at.y, at.z]
+		d.yaw = r.xf.basis.get_euler().y + d.get("turn", 0.25)
 	if d.has("pos"):
 		Settings.v.touch_force = 1 if d.has("touch") else 0
 		if not is_instance_valid(main.player): await main.enter_game({})
@@ -122,6 +140,9 @@ func _shot(main: Node, n: String, d: Dictionary, a: Dictionary) -> void:
 			P.cam_mode = d.get("cam", 0)
 			v.linear_velocity = -v.global_basis.z * (0.0 if d.has("look") else 9.0)
 			if d.has("look"): P.yaw += d.look
+			if d.has("down"): P.pitch = d.down
+			if d.has("mods"): v.set_mods(d.mods[0], d.mods[1])
+			if d.has("door"): v.swing_door(d.door, 600.0)
 		elif d.has("boat"):
 			var b: Boat = Game.world.harbour.launch(d.boat, Transform3D(Basis(Vector3.UP, d.yaw), Vector3(d.pos[0], City.SEA, d.pos[2])), Color(0.72, 0.10, 0.07))
 			await get_tree().physics_frame

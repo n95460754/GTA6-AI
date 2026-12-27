@@ -21,7 +21,7 @@ class Ped extends AnimatableBody3D:
 	var said := 0.0
 	var label: Label3D
 	var cur := 0.0
-	var door: Array = []        # [place, facing]
+	var door: Array = []        # [place, facing] and for walk-in rooms the places to look at
 	var lane := Vector3.ZERO    # where the way to the door leaves the pavement
 	var leg := 0
 var list: Array[Ped] = []
@@ -86,7 +86,7 @@ func _tick(p: Ped, dt: float, P: Node3D) -> void:
 		p.label.queue_free()
 		p.label = null
 	# danger: get out of the way of fast vehicles
-	if P and P.vehicle and not p.state in ["dodge", "sit", "inside", "toshop", "leave"]:
+	if P and P.vehicle and not p.state in ["dodge", "sit", "inside", "toshop", "leave", "browse"]:
 		var v: Vehicle = P.vehicle
 		var rel := p.global_position - v.global_position
 		var vel := v.linear_velocity
@@ -116,12 +116,37 @@ func _tick(p: Ped, dt: float, P: Node3D) -> void:
 				if p.leg == 0:
 					p.leg = 1
 					p.target = p.door[0]
+				elif p.door.size() > 2:           # a real room: look around, then walk out again
+					p.state = "browse"
+					p.leg = 0
+					p.timer = 0.0
+					p.target = p.door[2][0]
 				else:
 					p.state = "inside"
 					p.timer = randf_range(7.0, 22.0)
 					p.human.visible = false
 					p.set_deferred("collision_layer", 0)
 					Audio.at("door", p.global_position, -22.0, 1.3)
+		"browse":
+			if p.timer > 0.0:
+				p.timer -= dt
+				p.human.play(p.get_meta("anim", "idle"))
+				p.cur = 0.0
+			elif _step(p, p.target, p.speed * 0.75, dt):
+				var way: Array = p.door[2]
+				p.leg += 1
+				if p.leg < way.size():
+					if p.leg > 1:
+						p.timer = randf_range(3.0, 9.0)
+						p.set_meta("anim", ["idle", "phone", "idle"].pick_random())
+					p.target = way[p.leg]
+				elif p.leg == way.size(): p.target = way[1]
+				elif p.leg == way.size() + 1: p.target = way[0]
+				elif p.leg == way.size() + 2: p.target = p.door[0]
+				else:
+					p.state = "leave"
+					p.leg = 0
+					p.target = p.lane
 		"inside":
 			p.timer -= dt
 			if p.timer < 0.0 and not (P and P.global_position.distance_to(p.global_position) < 0.9):
@@ -260,13 +285,43 @@ func visit(p: Ped, from: Vector3) -> bool:
 		found.append([d, from + dir * along])
 	if found.is_empty(): return false
 	var c: Array = found.pick_random()
-	for o in list: if o != p and o.state in ["toshop", "inside", "leave"] and o.door.size() > 0 and o.door[0] == c[0][0]: return false
+	for o in list: if o != p and o.state in ["toshop", "inside", "leave", "browse"] and o.door.size() > 0 and o.door[0] == c[0][0]: return false
 	p.door = c[0]
 	p.lane = c[1]
 	p.target = c[1]
 	p.leg = 0
 	p.state = "toshop"
 	return true
+
+## Somebody who is already looking around when the player comes near. They leave by the door later.
+func browse(r: Dictionary, nth := 0) -> Ped:
+	var gate: Vector3 = r.xf * Vector3(r.door, 0, r.d / 2 + 0.3)
+	var out: Vector3 = r.xf.basis.z
+	var p := _make("ped0%d" % randi_range(1, 9))
+	p.zone = "street"
+	p.door = [gate, out, r.spots.map(func(q: Vector3) -> Vector3: return r.xf * q)]
+	p.lane = gate + out * 3.2
+	var n := City.nearest_node(gate)
+	var best := INF
+	for bx in [n.x - 1, n.x]:
+		for bz in [n.y - 1, n.y]:
+			if bx < 0 or bx > 3 or bz < 0 or bz > City.NJ - 2: continue
+			for c in 4:
+				var d := corner_pos(Vector2i(bx, bz), c, 0.0).distance_to(gate)
+				if d < best:
+					best = d
+					p.block = Vector2i(bx, bz)
+					p.corner = c
+	p.state = "browse"
+	p.leg = 1 + (randi() % 2 + nth * 2) % (r.spots.size() - 1)
+	p.target = p.door[2][p.leg]
+	p.timer = randf_range(2.0, 14.0)
+	add_child(p)
+	p.global_position = p.target
+	p.rotation.y = randf() * TAU
+	p.reset_physics_interpolation()
+	list.append(p)
+	return p
 
 func _plan_cross(p: Ped) -> bool:
 	# corners: 0 = +x+z, 1 = -x+z, 2 = -x-z, 3 = +x-z

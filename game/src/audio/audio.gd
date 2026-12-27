@@ -22,7 +22,7 @@ func _ready() -> void:
 	AudioServer.add_bus_effect(AudioServer.get_bus_index("Ambient"), lp)
 	music.bus = "Music"
 	add_child(music)
-	for n in ["ocean", "wind", "rain", "city", "crowd"]:
+	for n in ["ocean", "wind", "rain", "city", "crowd", "room"]:
 		var p := AudioStreamPlayer.new()
 		p.stream = stream(n, true)
 		p.bus = "Ambient"

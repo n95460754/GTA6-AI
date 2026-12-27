@@ -102,6 +102,7 @@ func _draw() -> void:
 	var left: Variant = Game.world.harbour.used
 	if is_instance_valid(left) and P.vehicle != left: _icon(xf, left.global_position, "B", Color.WHITE)
 	_icon(xf, City.BOUTIQUE, "T", UI.TEAL)
+	_icon(xf, City.HOME, "H", UI.SUN)
 	_icon(xf, City.GARAGE, "G", UI.SUN)
 	_icon(xf, Vector3(98, 0, 151), "R", Color(0.7, 0.8, 1.0))
 	if ms.active == "":

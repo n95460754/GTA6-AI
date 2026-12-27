@@ -9,6 +9,8 @@ const SPECS := {
 	"coastliner": {"name": "Coastliner", "m": 9800.0, "L": 10.8, "W": 2.5, "H": 3.02, "tq": 1500.0, "red": 2700.0, "gears": [5.4, 3.0, 1.8, 1.2, 0.9], "fin": 4.4, "k": 190000.0, "c": 21000.0, "rest": 0.22, "mu": 0.84, "steer": 0.72, "drive": "r", "eng": "engine_diesel", "cd": 2.4, "price": 0},
 }
 const PAINTS := [Color(0.55, 0.02, 0.03), Color(0.03, 0.03, 0.035), Color(0.80, 0.80, 0.78), Color(0.02, 0.10, 0.32), Color(0.95, 0.42, 0.05), Color(0.02, 0.28, 0.27), Color(0.42, 0.44, 0.47), Color(0.85, 0.65, 0.10), Color(0.30, 0.05, 0.30), Color(0.55, 0.75, 0.80)]
+const RIMS := [["Polished", Color(0.55, 0.56, 0.58)], ["Black", Color(0.02, 0.02, 0.022)], ["Golden", Color(0.72, 0.48, 0.14)], ["Copper", Color(0.34, 0.20, 0.11)], ["White", Color(0.85, 0.85, 0.84)]]
+const TINTS := [["Factory glass", 0.46], ["Smoked", 0.74], ["Limousine", 0.93]]
 static var _tpl := {}
 var id := "solano"
 var spec: Dictionary
@@ -39,6 +41,9 @@ var signal_dir := 0          ## -1 left, 1 right
 var _signal_turned := false
 var _blink_t := 0.0
 var _lamps: Dictionary
+var rim := 0
+var tint := 0
+var cluster: Cluster
 var _recover_cd := 0.0
 var _hit_cd := 0.0
 var _dented := false
@@ -57,7 +62,7 @@ static func visual(kind: String, col: Color) -> Dictionary:
 	var n: Node3D = _tpl[kind].instantiate()
 	n.rotation.y = PI
 	root.add_child(n)
-	var out := {"root": root, "wheels": []}
+	var out := {"root": root, "wheels": [], "glass": []}
 	var pm := StandardMaterial3D.new()
 	pm.albedo_color = col
 	pm.metallic = 0.55
@@ -80,6 +85,7 @@ static func visual(kind: String, col: Color) -> Dictionary:
 					g.roughness = 0.03
 					g.metallic_specular = 0.9
 					mi.set_surface_override_material(i, g)
+					out.glass.append(g)
 				"headlight", "taillight":
 					var k: String = m.resource_name
 					if not out.has(k):
@@ -192,6 +198,7 @@ func _ready() -> void:
 	_tail_m = vis.get("taillight")
 	_wheel_node = vis.get("steering")
 	_lamps = vis.lamps
+	_glass_m = vis.glass
 	for w in vis.wheels: wheels.append({"node": w.node, "base": w.node.transform, "pos": w.pos, "r": w.r, "front": w.front, "comp": 0.0, "spin": 0.0, "contact": false, "slip": 0.0, "omega": 0.0})
 	seat.position = vis.seat
 	add_child(seat)
@@ -219,6 +226,25 @@ func _ready() -> void:
 func set_paint(c: Color) -> void:
 	paint = c
 	_paint_m.albedo_color = c
+
+var _glass_m: Array = []
+## Wheel colour and window tint chosen in Rex's garage.
+func set_mods(rim_: int, tint_: int) -> void:
+	rim = clampi(rim_, 0, RIMS.size() - 1)
+	tint = clampi(tint_, 0, TINTS.size() - 1)
+	for w in wheels:
+		var mi: MeshInstance3D = w.node
+		for i in mi.mesh.get_surface_count():
+			var m := mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if m.resource_name != "rim": continue
+			var c := m.duplicate() as StandardMaterial3D
+			c.albedo_color = RIMS[rim][1]
+			if rim == 4: c.metallic = 0.1
+			mi.set_surface_override_material(i, c if rim > 0 else null)
+	for g in _glass_m: g.albedo_color.a = TINTS[tint][1]
+
+## Opens and shuts a front door. side: -1 driver, 1 passenger.
+func swing_door(side: int, hold := 0.55) -> void: CarDoor.swing(_body, id, side, hold)
 
 func set_input(gas: float, brake: float, steer: float, hand: bool) -> void:
 	_gas = gas; _brk = brake; _str = steer; _hand = hand
@@ -395,6 +421,7 @@ func _process(dt: float) -> void:
 		var target: float = w.base.origin.y + clampf(w.comp - spec.rest * 0.5, -spec.rest * 0.5, spec.rest)
 		n.position.y = lerpf(n.position.y, target, 0.35)
 		n.basis = Basis(Vector3.UP, _steer if w.front else 0.0) * Basis(Vector3.RIGHT, w.spin) * w.base.basis
+	if cluster == null and driver != null and driver == Game.player: cluster = Cluster.fit(self, _wheel_node)
 	if _wheel_node: _wheel_node.rotation = Vector3(-(-0.42), 0, 0) + Vector3(0, 0, -_steer * 5.0)
 
 func _water() -> void:
@@ -428,6 +455,7 @@ var _prev_v := Vector3.ZERO
 
 ## Pushes nearby panel vertices inwards around the impact.
 func dent(p: Vector3, depth: float) -> void:
+	CarDoor.shut(_body)
 	var src := _body.mesh
 	var out := ArrayMesh.new()
 	var lp := Vector3(-p.x, p.y, -p.z)         # model space is turned by 180 degrees
@@ -457,6 +485,7 @@ func apply_wear(h: float) -> void:
 
 func repair() -> void:
 	health = 100.0
+	CarDoor.shut(_body)
 	var fresh: Dictionary = visual(id, paint)
 	_body.mesh = fresh.body.mesh
 	fresh.root.free()

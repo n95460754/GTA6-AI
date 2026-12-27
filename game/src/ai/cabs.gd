@@ -4,7 +4,7 @@ extends Node3D
 signal finished(paid: int)
 const BASE := 4
 const PER_KM := 12.0
-const PLACES := [["Sol & Salt", City.CAFE], ["Rex's Garage", City.GARAGE], ["Threadline", City.BOUTIQUE], ["Halcyon Pier", Vector3(-3, 0, City.PIER_Z)], ["Central Plaza", Vector3(-220, 0, 50)], ["Cypress Grove", Vector3(-320, 0, 150)], ["Harbour office", Port.BOSS], ["Fish Market", Vector3(-219, 0, 430)], ["Lantern Key", Vector3(478, 0, Key.BZ)]]
+const PLACES := [["Kai's home", City.HOME + Vector3(11, 0, 4)], ["Sol & Salt", City.CAFE], ["Rex's Garage", City.GARAGE], ["Threadline", City.BOUTIQUE], ["Halcyon Pier", Vector3(-3, 0, City.PIER_Z)], ["Central Plaza", Vector3(-220, 0, 50)], ["Cypress Grove", Vector3(-320, 0, 150)], ["Harbour office", Port.BOSS], ["Fish Market", Vector3(-219, 0, 430)], ["Lantern Key", Vector3(478, 0, Key.BZ)]]
 var car: Node3D              ## cab that was called or is being ridden
 var phase := ""              ## "", coming, waiting, riding
 var fare := 0

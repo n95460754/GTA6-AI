@@ -42,6 +42,7 @@ const TIRED := 20.0           ## energy never drops below this
 var car_health := {}         ## owned car id -> condition in percent
 var stats := {"walked": 0.0, "driven": 0.0}
 var car_colors := {}
+var car_mods := {}           ## owned car id -> [rim, window tint]
 var inbox: Array = []
 var pending := {}            ## save data to restore once the world is ready
 
@@ -118,11 +119,11 @@ func to_dict() -> Dictionary:
 			var q := o.global_position
 			car = {"id": o.id, "pos": [q.x, q.y, q.z], "yaw": o.global_rotation.y, "inside": player.vehicle == o}
 	return {"boat": world.harbour.to_dict() if world else {}, "car": car, "car_health": car_health, "clock": clock, "day": day, "money": money, "inventory": inventory, "owned": owned, "done": done, "choices": choices, "postcards": postcards, "outfit": outfit, "outfits": outfits,
-		"photos": photos, "energy": energy, "stats": stats, "car_colors": car_colors, "inbox": inbox, "weather": weather, "pos": [p.x, p.y, p.z], "yaw": player.rotation.y, "mission": ms}
+		"photos": photos, "energy": energy, "stats": stats, "car_colors": car_colors, "car_mods": car_mods, "inbox": inbox, "weather": weather, "pos": [p.x, p.y, p.z], "yaw": player.rotation.y, "mission": ms}
 
 func from_dict(d: Dictionary) -> void:
 	reset()
-	for k in ["clock", "day", "money", "inventory", "owned", "done", "choices", "postcards", "outfit", "outfits", "photos", "energy", "stats", "car_colors", "car_health", "inbox", "weather"]:
+	for k in ["clock", "day", "money", "inventory", "owned", "done", "choices", "postcards", "outfit", "outfits", "photos", "energy", "stats", "car_colors", "car_health", "car_mods", "inbox", "weather"]:
 		if d.has(k): set(k, type_convert(d[k], typeof(get(k))))
 	if not WEATHER.has(weather): weather = "Clear"
 	wx = WEATHER[weather].duplicate()
@@ -130,7 +131,7 @@ func from_dict(d: Dictionary) -> void:
 
 func reset() -> void:
 	clock = 17.2; day = 0; money = 120; inventory = {}; owned = ["solano"]; done = {}; choices = {}; postcards = {}; outfit = "kai"; outfits = ["kai"]
-	photos = 0; energy = 100.0; stats = {"walked": 0.0, "driven": 0.0}; car_colors = {}; car_health = {}; inbox = []; pending = {}; weather = "Clear"
+	photos = 0; energy = 100.0; stats = {"walked": 0.0, "driven": 0.0}; car_colors = {}; car_health = {}; car_mods = {}; inbox = []; pending = {}; weather = "Clear"
 	wx = WEATHER["Clear"].duplicate(); wet = 0.0; lock_weather = false
 
 func start(data := {}) -> void:
@@ -160,6 +161,7 @@ func shut_down(code := 0) -> void:
 	Vehicle._lamp_mesh.clear()
 	Boat._tex = null
 	Rescue.drop_cache()
+	CarDoor.drop_cache()
 	Mats.m.clear()
 	Mats.props.clear()
 	Mats.noise = null

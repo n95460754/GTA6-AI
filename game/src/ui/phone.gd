@@ -91,7 +91,7 @@ func open(app: String) -> void:
 				l.add_child(UI.button(tr("Call"), func() -> void: _call(c[0])))
 				l.add_child(UI.button(tr("Directions"), func() -> void: _go(c[2])))
 		"Places":
-			for c in [["Sol & Salt", City.CAFE], ["Rex's Garage", City.GARAGE], ["Threadline", City.BOUTIQUE], ["Halcyon Pier", Vector3(12, 0, City.PIER_Z)], ["Central Plaza", Vector3(-251, 0, 50)], ["Cypress Grove", Vector3(-360, 0, 150)], ["Harbour office", Port.BOSS], ["Fish Market", Vector3(-219, 0, 430)], ["Lighthouse", Missions.NPCS.tomas], ["Boat dock", Vector3(48, 0, Key.DOCKS[0].z)], ["Lantern Key", Vector3(478, 0, Key.BZ)]]:
+			for c in [["Kai's home", City.HOME + Vector3(11, 0, 4)], ["Sol & Salt", City.CAFE], ["Rex's Garage", City.GARAGE], ["Threadline", City.BOUTIQUE], ["Halcyon Pier", Vector3(12, 0, City.PIER_Z)], ["Central Plaza", Vector3(-251, 0, 50)], ["Cypress Grove", Vector3(-360, 0, 150)], ["Harbour office", Port.BOSS], ["Fish Market", Vector3(-219, 0, 430)], ["Lighthouse", Missions.NPCS.tomas], ["Boat dock", Vector3(48, 0, Key.DOCKS[0].z)], ["Lantern Key", Vector3(478, 0, Key.BZ)]]:
 				l.add_child(UI.button(tr(c[0]), func() -> void: _go(c[1])))
 			if ms.waypoint != Vector3.INF:
 				l.add_child(UI.button(tr("Clear waypoint"), func() -> void:

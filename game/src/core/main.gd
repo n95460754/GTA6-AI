@@ -85,7 +85,7 @@ func _startup() -> void:
 	for who in Human.CAST:
 		Human.warm(who)
 		await get_tree().process_frame
-	for kind in Vehicle.SPECS.keys() + Boat.BOATS.keys(): Vehicle.visual(kind, Color.WHITE).root.free()
+	for kind in Vehicle.SPECS.keys() + Boat.BOATS.keys(): _warm_vehicle(kind)
 	# first frames compile shaders behind the loading screen
 	for q in 4: await get_tree().process_frame
 	enter_menu(true)
@@ -237,3 +237,9 @@ func _intro() -> void:
 	player.cam.make_current()
 	player.frozen = false
 	intro = false
+
+## Loads a vehicle and works out its door cuts before anybody opens one.
+func _warm_vehicle(kind: String) -> void:
+	var v := Vehicle.visual(kind, Color.WHITE)
+	if CarDoor.GAPS.has(kind): for side in [-1, 1]: CarDoor.cut(kind, v.body.mesh, side)
+	v.root.free()

@@ -606,6 +606,8 @@ func deliver_owned(kind: String, near: Vector3, exact := Transform3D.IDENTITY) -
 	owned_car.reset_physics_interpolation()
 	var h := float(Game.car_health.get(kind, 100.0))
 	if h < 99.0: owned_car.apply_wear(h)
+	var mods: Variant = Game.car_mods.get(kind)
+	if mods is Array and mods.size() == 2: owned_car.set_mods(int(mods[0]), int(mods[1]))
 	return owned_car
 
 ## Nearest empty kerbside space.

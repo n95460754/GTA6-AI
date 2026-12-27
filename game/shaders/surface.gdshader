@@ -11,6 +11,7 @@ uniform float flatten = 0.0;   // 1 = keep only the texture's relief and take co
 uniform float metal = 0.0;
 varying vec3 wp;
 uniform float lift = 1.0;
+uniform float dry = 0.0;       // 1 = under a roof, rain changes nothing
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
 	vec2 u = vec2(UV.x, -UV.y) * tile;
@@ -23,9 +24,10 @@ void fragment() {
 	a *= mix(1.0, 0.80 + 0.36 * n, 0.8);
 	float drip = texture(noise_tex, vec2((wp.x + wp.z) * 0.21, wp.y * 0.018)).r;
 	a *= 1.0 - grime * (smoothstep(1.3, 0.0, wp.y - 0.15) * 0.34 * n + smoothstep(0.52, 0.80, drip) * 0.22);
-	ALBEDO = a * lift * mix(1.0, 0.66, wetness);
+	float wet = wetness * (1.0 - dry);
+	ALBEDO = a * lift * mix(1.0, 0.66, wet);
 	NORMAL_MAP = texture(nor, u).rgb;
-	ROUGHNESS = mix(r.g, r.g * 0.42, wetness);
+	ROUGHNESS = mix(r.g, r.g * 0.42, wet);
 	METALLIC = metal;
 	AO = r.r;
 }

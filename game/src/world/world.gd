@@ -98,6 +98,10 @@ func build() -> void:
 	cabs = Cabs.new()
 	cabs.name = "Cabs"
 	add_child(cabs)
+	interiors = Interiors.new()
+	interiors.name = "Interiors"
+	add_child(interiors)
+	interiors.setup(rooms)
 	missions = Missions.new()
 	missions.name = "Missions"
 	add_child(missions)
@@ -155,6 +159,7 @@ func _commit(k: MeshKit, collide: bool) -> Node3D:
 	for s in k.signs: n.add_child(_sign(s))
 	lamps.append_array(PackedVector3Array(k.lamps))
 	doors.append_array(k.doors)
+	rooms.append_array(k.rooms)
 	if not k.props.is_empty():
 		var c := Vector3.ZERO
 		for p in k.props: c += p[1].origin
@@ -507,7 +512,8 @@ func _process(dt: float) -> void:
 	var inside = is_instance_valid(Game.player) and Game.player.inside_car()
 	rain.emitting = Game.wx[1] > 0.03
 	rain.global_position = c + Vector3(0, 11, 0) - cam.global_basis.z * 6.0
-	rain.visible = not (inside and Game.player.first_person())
+	var room: bool = not interiors.at(c).is_empty()
+	rain.visible = not (inside and Game.player.first_person()) and not room
 	rain.amount_ratio = clampf(Game.wx[1], 0.05, 1.0) * (1.0 if Settings.v.post > 0 else 0.4)
 	beam.visible = beacons[4].on and Game.night_amount() > 0.3 and c.distance_squared_to(beam.position) < 160000.0
 	for l in ship_lights: l.visible = Game.night_amount() > 0.3 and ship.position.z < 800.0
@@ -519,7 +525,8 @@ func _process(dt: float) -> void:
 		_place_lights(c - cam.global_basis.z * 14.0)
 	_set_signals()
 	var near_sea := 1.0 - clampf((62.0 - c.x) / 150.0, 0.0, 1.0)
-	Audio.ambience({"ocean": near_sea * 0.75, "wind": 0.10 + Game.wx[3] * 0.32, "rain": Game.wx[1] * 0.85, "city": (1.0 - near_sea) * 0.5 + 0.12, "crowd": 0.20 * (1.0 - Game.night_amount() * 0.5) * (1.0 - Game.wx[1]) * smoothstep(-90.0, -5.0, c.x) * (1.0 - smoothstep(45.0, 80.0, c.x))}, inside)
+	var hush := 0.35 if room else 1.0
+	Audio.ambience({"room": 0.5 if room else 0.0, "ocean": hush * near_sea * 0.75, "wind": hush * (0.10 + Game.wx[3] * 0.32), "rain": hush * Game.wx[1] * 0.85, "city": hush * (1.0 - near_sea) * 0.5 + 0.12 * hush, "crowd": 0.20 * (1.0 - Game.night_amount() * 0.5) * (1.0 - Game.wx[1]) * smoothstep(-90.0, -5.0, c.x) * (1.0 - smoothstep(45.0, 80.0, c.x))}, inside or room)
 	for id in cards:
 		var n: Node3D = cards[id]
 		n.rotation.y = time * 1.6
@@ -620,7 +627,6 @@ func _poi() -> void:
 		elif Game.pay(-8):
 			Game.energy = 100.0
 			Game.toast.emit("Energy restored"), func() -> bool: return Game.clock > 6.5 and Game.clock < 23.5)
-	add_interact(City.BOUTIQUE + Vector3(2.2, 0, 0), 2.8, "Shop at Threadline", func() -> void: Game.hud.open_shop("clothes"), func() -> bool: return Game.clock > 9.0 and Game.clock < 22.0)
 	add_interact(City.GARAGE + Vector3(-4, 0, 6), 4.5, "Rex's Garage", func() -> void: Game.hud.open_shop("garage"), func() -> bool: return not (missions and missions.uses("rex")))
 	add_interact(Vector3(98, 0.35, City.PIER_Z + 0.9), 2.6, "Rest until sunset", func() -> void:
 		if Game.clock > 18.99: Game.day += 1          # the sun is already gone: wait for the next evening
@@ -714,6 +720,8 @@ func _poi() -> void:
 	port_state(false)
 var ship: Node3D
 var cabs: Cabs
+var rooms: Array = []        ## walk-in rooms collected while building
+var interiors: Interiors
 var doors: Array = []        ## shop doors people can use, see MeshKit.doors
 var beacons: Array = []
 var beam: SpotLight3D

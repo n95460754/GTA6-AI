@@ -65,6 +65,24 @@ static func setup() -> void:
 	m.clay = surf("roof_09", 0.35, 0.0, 0.9)
 	m.wood = surf("wood_planks_grey", 0.8, 0.0, 0.85)
 	m.deck = surf("wood_planks_grey", 0.42)
+	for v in [["in_wood", "wood_planks_grey", 0.55, 0.8], ["in_wall", "white_stucco", 0.45, 1.0]]:      # indoors
+		m[v[0]] = surf(v[1], v[2], 0.0, v[3])
+		m[v[0]].set_shader_parameter("dry", 1.0)
+		m[v[0]].set_shader_parameter("lift", 1.25 if v[0] == "in_wall" else 2.6)
+	m.in_steel = std(Color.WHITE, 0.32, 0.35)
+	m.in_tiles = std(Color.WHITE, 0.28)
+	var ti := Image.create(256, 256, false, Image.FORMAT_RGB8)      # four polished tiles with thin joints
+	for y in 256:
+		for x in 256:
+			var joint := x % 128 < 2 or y % 128 < 2
+			var tone := 0.80 + 0.025 * ((x / 128 * 2 + y / 128 * 3) % 4) + 0.05 * fn.get_noise_2d(x * 0.8, y * 2.0)
+			ti.set_pixel(x, y, Color(tone, tone * 0.985, tone * 0.955) if not joint else Color(0.52, 0.50, 0.47))
+	ti.generate_mipmaps()
+	m.in_tiles.albedo_texture = ImageTexture.create_from_image(ti)
+	m.in_tiles.uv1_scale = Vector3.ONE * 0.6
+	for v in ["in_steel", "in_tiles"]:
+		m[v].vertex_color_use_as_albedo = true
+		m[v].vertex_color_is_srgb = false
 	m.window = shaded("window", {"room": Vector3(3.4, 3.2, 4.4)})
 	m.shop = shaded("window", {"room": Vector3(6.0, 3.6, 7.0), "shop": 1.0, "glass_rough": 0.03})
 	m.corrugated = _corrugated()
