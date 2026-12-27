@@ -1,4 +1,16 @@
 # Changelog
+## 0.6.0 - Open Doors
+- New: six buildings with real rooms: the clothes shop Threadline, Papaya Juice, a hotel, Solaria Tower with a lift to a viewing deck, a port warehouse and Kai's home. Sliding doors, opening hours, staff and visitors, sound changes, no rain inside. Kai can shop, eat, change clothes and sleep there
+- New: car doors open and shut when Kai gets in or out. Working instruments on the dashboard: speed, engine speed, gear, condition. Wheel colours and window tint in the garage, kept in saves
+- New: fishing at five places, with six catches that depend on hour and weather; the Fish Market buys them. The boat can be repainted on the docks
+- New: the High Water decision leaves marks: newspaper stands, banners and full café tables after publishing; a gate on the dock, a new lighthouse roof and café awnings after the deal
+- New: own animations for sprinting, climbing, vaulting and fishing, computed from joint angles
+- New: traffic drives around parked vehicles; an ambulance with siren crosses the city and cars make room for it
+- New: the crowd follows the clock: hurried mornings on working days, lunch, evening walks. Umbrellas in the rain, shopping bags after a visit
+- New: separate settings for the number of cars and of people
+- Fixed: rounded distant windows below 100% resolution scale (bug 15); hitches when a car, boat or person was seen for the first time (bug 16, the processor part)
+- Saves from 0.5.0 load, checked with a file written by the old version. Automated checks: 299 to 372
+
 ## 0.5.0 - High Water
 - New: chapter three, Paper Tide, The Wrong Box and High Water, with an antagonist, Lucian Vale, and a decision with two endings that differ in the way there, the pay, later phone calls and taxi prices
 - New: taxis. Call one by phone or board one in traffic; it drives by road to nine places, your waypoint or the mission marker. The ride can be skipped or stopped early

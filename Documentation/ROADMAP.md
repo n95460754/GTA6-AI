@@ -8,6 +8,7 @@
 - [ ] 6. Quality pass: motion-captured animation, facial animation, denser street detail, more building types, building interiors
 - [x] 7. Story chapter 2 and more side activities
 - [x] 7b. Story chapter 3 with a decision, taxis, passengers (0.5.0)
+- [x] 7d. Walk-in buildings, car doors, instruments, fishing, visible story consequences, ambulance (0.6.0)
 - [ ] 7c. Voice
 - [x] 8. New district: Port Halcyon
 - [x] 8b. Boats that can be driven, a bridge and the island Lantern Key (0.4.0)

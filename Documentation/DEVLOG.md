@@ -45,3 +45,6 @@
 
 ## 0.5.0
 Tests were written before the fixes, and three of four suspicions proved right. The fourth, people in walls, passed at first by luck: a later change of random numbers exposed it. The cut-off prompt was found only by looking at a screenshot; no script had asked where a text is. Traffic had no idea of a destination, so taxis got a route search over directed road pieces, because a car cannot turn round in a street.
+
+## 0.6.0
+Doors are cut out of the finished car body at run time: triangles inside a box become the leaf, the rest stays, and closing puts the original mesh back. A check counts triangles so that nothing is lost. The first version kept every vertex of the car in each leaf, which only the size of its bounding box gave away. The new animations are computed from joint angles with the same maths as the tool that made the old ones, so one recipe fits every body. An old save for the tests was not written by hand: the 0.5.0 version was checked out and started to make one. Wine was tried for the Windows build; it stops inside the engine even when only the version is asked for, so it proves nothing about the game.

@@ -12,11 +12,14 @@ An original open-world game set in the fictional city of Vice Coast. Built with 
 | ![Boat in Halcyon Bay](Documentation/screenshots/boat.jpg) | ![Lantern Bridge](Documentation/screenshots/bridge.jpg) |
 | ![Lantern Key at night](Documentation/screenshots/lantern_key.jpg) | ![Boat dock](Documentation/screenshots/boat_dock.jpg) |
 | ![In a taxi](Documentation/screenshots/taxi.jpg) | ![Lucian Vale](Documentation/screenshots/vale.jpg) |
+| ![Inside a shop](Documentation/screenshots/shop_inside.jpg) | ![Fishing from the pier](Documentation/screenshots/fishing.jpg) |
+| ![Getting into the car](Documentation/screenshots/car_door.jpg) | ![Dashboard](Documentation/screenshots/dashboard.jpg) |
+| ![Umbrellas in the rain](Documentation/screenshots/umbrellas.jpg) | ![The gate after the deal](Documentation/screenshots/gate.jpg) |
 | ![Crouching](Documentation/screenshots/crouch.jpg) | ![Indicators](Documentation/screenshots/indicators.jpg) |
 
 These are unedited frames from the game.
 
-**Status: playable slice (0.5.0).** It has a small city of five districts, a bridge to the island Lantern Key, fifteen missions in three chapters, taxis, five vehicle types, two boats and living streets. It is not a finished AAA game; see [known issues](Documentation/KNOWN_ISSUES.md).
+**Status: playable slice (0.6.0).** It has a small city of five districts, a bridge to the island Lantern Key, fifteen missions in three chapters, taxis, five vehicle types, two boats, six buildings to walk into, fishing and living streets. It is not a finished AAA game; see [known issues](Documentation/KNOWN_ISSUES.md).
 
 ## Play
 Install Godot 4.8, then:
@@ -52,6 +55,10 @@ Keys and gamepad buttons can be changed in **Settings > Controls**, and prompts 
 **Taxi:** call one with the Taxi app on the phone or walk up to a yellow cab that is standing still, press the vehicle key and pick a place. During the ride the interact key skips to the end and the vehicle key asks the driver to stop.
 
 **Climbing:** walk up to a ledge or fence up to 2 m high and jump.
+
+**Fishing:** press the interact key at the end of the pier, on a dock or on the harbour quay. Press it again when the float goes under, then hold it to reel and let go when the line is tight. The Fish Market in Port Halcyon buys the catch.
+
+**Indoors:** Threadline, Papaya Juice, a hotel, Solaria Tower with its viewing deck, a warehouse and Kai's home have real rooms. Shops close at night.
 
 Boats lie at the docks on the beach and on Lantern Key. They use the driving controls: brake is reverse, handbrake tightens a turn. Leave a boat anywhere, it stays there.
 

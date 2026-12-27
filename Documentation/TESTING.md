@@ -18,6 +18,9 @@ One set by hand: `godot --headless --fixed-fps 60 --path game res://tests/run_te
 | h | faults from the 0.5.0 audit: conversations and loading, resting, getting out at walls, centred prompts, people and walls | 10 passed, 0 failed |
 | i | sprint, climbing, key changes, passenger seat, taxi rides, stop signs, shop visits | 46 passed, 0 failed |
 | j | taxi job, chapter three with both endings, saves on the way, replay | 43 passed, 0 failed |
+| k | picture scaling, preloading, animations made at run time, overtaking, ambulance | 14 passed, 0 failed |
+| l | car doors, instruments, wheels and tint, six buildings: doors, walls, hours, everything that can be done inside | 22 passed, 0 failed |
+| m | fishing, boat paint, traces of the decision, daily life, umbrellas, a save written by the real 0.5.0 | 37 passed, 0 failed |
 | stress | cars thrown by physics, now with the bridge and island, seeds 1, 2 and 3 | 0 thrown |
 
 ## Screenshots
@@ -32,7 +35,7 @@ See [PERFORMANCE_REPORT](PERFORMANCE_REPORT.md).
 | Platform | Exported | Started | Notes |
 |---|---|---|---|
 | Linux x86_64 | yes | yes, benchmark completed, exit code 0 | software Vulkan |
-| Windows x86_64 | yes | **no** | no Windows machine or Wine available |
+| Windows x86_64 | yes | **no** | no Windows machine; under Wine 9.0 the engine stops before the game starts |
 | macOS universal | yes | **no** | no Mac available |
 | Android arm64 | yes | **no** | signature and alignment verified |
 

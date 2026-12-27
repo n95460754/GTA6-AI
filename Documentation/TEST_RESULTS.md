@@ -1,4 +1,4 @@
-# Test results, version 0.5.0
+# Test results, version 0.6.0
 | Set | Run | Passed | Failed | Skipped |
 |---|---|---|---|---|
 | a menu, saves, movement | 25 | 25 | 0 | 0 |
@@ -11,16 +11,19 @@
 | h faults found in the 0.5.0 audit | 10 | 10 | 0 | 0 |
 | i sprint, climbing, keys, taxis, passengers, shop visits | 46 | 46 | 0 | 0 |
 | j chapter three, taxi job, both endings, replay | 43 | 43 | 0 | 0 |
-| **Total** | **299** | **299** | **0** | **0** |
+| k scaling, preloading, movements, overtaking, ambulance | 14 | 14 | 0 | 0 |
+| l car doors, instruments, extras, six buildings | 22 | 22 | 0 | 0 |
+| m fishing, boat paint, traces of the decision, daily life, a real 0.5.0 save | 37 | 37 | 0 | 0 |
+| **Total** | **372** | **372** | **0** | **0** |
 | stress, seeds 1 to 3 | 3 | 0 cars thrown | | |
 
-One check in d ("traffic drives through the port") failed at first: it looked at one single moment with five cars in the city. It now watches for up to 30 seconds; twelve runs with other random numbers had 3 to 8 cars in the port, as in 0.4.0.
+All 299 checks of 0.5.0 are kept and pass. No check failed in the last full run.
 
 | Platform | Exported | Run |
 |---|---|---|
 | Linux x86_64 | yes | yes, in a container without a GPU, exit code 0 |
-| Windows x86_64 | yes | **no** |
+| Windows x86_64 | yes | **no**; under Wine 9.0 the engine crashes even with `--version`, before the game starts |
 | macOS universal | yes | **no** |
 | Android arm64 | yes | **no** |
 
-A script plays these checks. No person has played this version from start to finish.
+A script plays these checks, including all fifteen missions and both endings. **Manual playthrough: not done.** No person has played this version from start to finish.

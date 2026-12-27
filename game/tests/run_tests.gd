@@ -2113,8 +2113,20 @@ func _m() -> void:
 	P.do_interact()
 	await secs(0.8)
 	ok(await walk.call(431.0, 437.0), "nobody is locked out on the dock", P.global_position)
+	# a save written by the real 0.5.0 build
+	DirAccess.copy_absolute("res://tests/data/save_0_5_0.json", Saves._path("slot3"))
+	var old: Dictionary = Saves.read("slot3")
+	ok(old.get("money", 0) == 1234 and not old.has("car_mods"), "a 0.5.0 save is accepted", old.keys())
+	await Game.start(old)
+	P = main.player
+	ok(is_instance_valid(W.traffic.owned_car) and W.traffic.owned_car.rim == 0 and is_instance_valid(W.harbour.used) and W.harbour.used.id == "barnacle", "car and boat are where they were", [is_instance_valid(W.traffic.owned_car), W.traffic.owned_car.rim if is_instance_valid(W.traffic.owned_car) else -1, W.harbour.used.id if is_instance_valid(W.harbour.used) else "none", old.boat, old.car])
+	_empty_streets()
+	await secs(0.5)
+	ok(Game.money == 1234 and Game.done.size() == 15 and Game.outfit == "kai_b" and Game.postcards.size() == 1 and P.global_position.distance_to(Vector3(438.5, 0, -44)) < 1.0, "with its money, missions, clothes and place", [Game.money, Game.done.size(), Game.outfit, P.global_position])
+	ok(A.way == "deal" and A._leaf != null, "and the gate stands because of the old decision")
+	var before: int = W.interact.size()
 	A.apply("")
-	ok(A._parts.is_empty() and W.interact.size() == acts, "a new game clears the traces")
+	ok(A._parts.is_empty() and W.interact.size() == before - 1, "a new game clears the traces")
 	# a day in the city
 	ok(Peds.day_part(8.0, 0) == "rush" and Peds.day_part(8.0, 5) == "day" and Peds.day_part(13.0, 2) == "lunch" and Peds.day_part(20.0, 2) == "evening" and Peds.day_part(3.0, 2) == "night", "the day has its phases, weekends have no rush hour")
 	var D: Peds = W.peds
