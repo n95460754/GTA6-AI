@@ -30,6 +30,7 @@ const RECIPES := {
 		[0.68, {"swL": 66.0, "swR": 64.0, "elL": 22.0, "elR": 18.0, "inL": 20.0, "inR": 12.0, "hipL": 22.0, "hipR": -12.0, "kneeL": 26.0, "kneeR": 8.0, "abL": 6.0, "abR": 6.0, "lean": 12.0, "yawS": 8.0, "headP": -6.0, "curl": 62.0}],
 		[1.0, {"swL": 34.0, "swR": 28.0, "elL": 62.0, "elR": 70.0, "inL": 26.0, "inR": 18.0, "hipL": 6.0, "hipR": -4.0, "kneeL": 9.0, "kneeR": 5.0, "abL": 6.0, "abR": 6.0, "curl": 62.0}]]],
 	# leaning back against the fish
+	"shelter": [1.6, true, [[0.0, {"swR": 26.0, "elR": 112.0, "inR": 8.0, "curl": 60.0, "swL": 2.0}], [0.5, {"swR": 27.0, "elR": 111.0, "inR": 8.0, "curl": 60.0, "swL": 4.0, "lean": 1.0}], [1.0, {"swR": 26.0, "elR": 112.0, "inR": 8.0, "curl": 60.0, "swL": 2.0}]]],
 	"reel": [0.7, true, [
 		[0.0, {"swL": 40.0, "swR": 34.0, "elL": 74.0, "elR": 82.0, "inL": 26.0, "inR": 20.0, "hipL": 26.0, "hipR": 4.0, "kneeL": 36.0, "kneeR": 20.0, "abL": 9.0, "abR": 9.0, "lean": -9.0, "headP": 8.0, "curl": 66.0}],
 		[0.5, {"swL": 44.0, "swR": 34.0, "elL": 88.0, "elR": 80.0, "inL": 34.0, "inR": 20.0, "hipL": 28.0, "hipR": 5.0, "kneeL": 40.0, "kneeR": 23.0, "abL": 9.0, "abR": 9.0, "lean": -12.0, "headP": 10.0, "curl": 66.0}],
@@ -132,7 +133,7 @@ static func _solve(p: Dictionary, down: Dictionary) -> Dictionary:
 
 static func _between(a: Vector3, b: Vector3) -> Basis: return Basis(Quaternion(a.normalized(), b.normalized()))
 
-static func has(n: String) -> bool: return n in ["sprint", "stroll"] or RECIPES.has(n)
+static func has(n: String) -> bool: return n in ["sprint", "stroll", "brolly"] or RECIPES.has(n)
 
 ## Adds the animation to a character's player. Track paths are copied from one of its own animations.
 static func add(ap: AnimationPlayer, sk: Skeleton3D, name: String) -> bool:
@@ -162,7 +163,7 @@ static func add(ap: AnimationPlayer, sk: Skeleton3D, name: String) -> bool:
 		down[s] = [_between(j[1] - j[0], Vector3.DOWN), _between(j[2] - j[1], Vector3.DOWN), _between(j[3] - j[2], Vector3.DOWN)]
 		var leg: Vector3 = head["foot_" + s] - head["thigh_" + s]
 		down["leg" + s] = _between(Vector3(leg.x, leg.y, 0), Vector3.DOWN)
-	var secs := 0.56 if name == "sprint" else (1.04 if name == "stroll" else float(RECIPES[name][0]))
+	var secs := 0.56 if name == "sprint" else (1.04 if name in ["stroll", "brolly"] else float(RECIPES[name][0]))
 	var loop := true if not RECIPES.has(name) else bool(RECIPES[name][1])
 	var a := Animation.new()
 	a.length = secs
@@ -179,6 +180,9 @@ static func add(ap: AnimationPlayer, sk: Skeleton3D, name: String) -> bool:
 		var t := float(f) / frames
 		var p: Dictionary
 		if name == "sprint": p = gait(SPRINT, t, 58.0, 92.0, 17.0, 10.0, 1.5, 0.0)
+		elif name == "brolly":      # walking with an umbrella: one arm stays up
+			p = gait(WALK, t, 20.0, 20.0, 2.0, 5.0, 1.6, 0.0)
+			p.merge({"swR": 26.0, "elR": 112.0, "inR": 8.0, "curl": 60.0}, true)
 		elif name == "stroll": p = gait(WALK, t, 20.0, 20.0, 2.0, 5.0, 1.6, 0.0)
 		else: p = _key(RECIPES[name][2], t)
 		var G := _solve(p, down)

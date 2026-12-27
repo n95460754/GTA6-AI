@@ -50,6 +50,10 @@ static func warm(who: String) -> void:
 		var ap_: AnimationPlayer = t.find_children("*", "AnimationPlayer", true, false)[0]
 		var sk: Skeleton3D = t.find_children("*", "Skeleton3D", true, false)[0]
 		for n in ["sprint", "climb", "vault", "fish", "cast", "reel"]: Poses.add(ap_, sk, n)
+	elif who.begins_with("ped"):   # umbrellas
+		var ap_: AnimationPlayer = t.find_children("*", "AnimationPlayer", true, false)[0]
+		var sk: Skeleton3D = t.find_children("*", "Skeleton3D", true, false)[0]
+		for n in ["brolly", "shelter"]: Poses.add(ap_, sk, n)
 	_scenes[who] = [ps, t]
 
 static func _prepare(t: Node) -> void:

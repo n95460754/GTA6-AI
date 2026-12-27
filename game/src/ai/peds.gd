@@ -1,3 +1,4 @@
+class_name Peds
 extends Node3D
 ## Pedestrians: sidewalk routes, signal-aware crossings, chats, beach life, weather and danger reactions.
 const LINES := {"calm": ["Beautiful evening, isn't it?", "I love this street.", "Take it easy!"], "grumpy": ["Watch it!", "Do you mind?", "Personal space, please!"],
@@ -24,11 +25,15 @@ class Ped extends AnimatableBody3D:
 	var door: Array = []        # [place, facing] and for walk-in rooms the places to look at
 	var lane := Vector3.ZERO    # where the way to the door leaves the pavement
 	var leg := 0
+	var brolly: Node3D          # carries an umbrella today
+	var bag: Node3D             # and later a shopping bag
 var list: Array[Ped] = []
 var enabled := true
 var max_override := -1
 var _t := 0.0
 var npcs := {}
+var _grid := {}                # people by square, so nobody checks the whole crowd
+static var _brolly: Array = []
 
 func hour_factor() -> float:
 	var h: float = Game.clock
@@ -66,7 +71,8 @@ func _make(who: String) -> Ped:
 	p.add_child(cs)
 	p.human = Human.make(who)
 	p.add_child(p.human)
-	p.mood = LINES.keys().pick_random()
+	p.mood = _mood()
+	if randf() < 0.65: _give_umbrella(p)
 	p.speed = {"calm": 1.25, "grumpy": 1.4, "cheerful": 1.4, "busy": 1.85}[p.mood] * randf_range(0.92, 1.08)
 	p.off = randf_range(-0.65, 0.75)
 	return p
@@ -74,6 +80,12 @@ func _make(who: String) -> Ped:
 func _physics_process(dt: float) -> void:
 	if not enabled or Game.world == null: return
 	var P: Node3D = Game.player if is_instance_valid(Game.player) else null
+	_grid.clear()
+	for p in list:
+		if p.state == "inside": continue
+		var c := _cell(p.global_position)
+		if _grid.has(c): _grid[c].append(p)
+		else: _grid[c] = [p]
 	for p in list: _tick(p, dt, P)
 	_t -= dt
 	if _t < 0.0:
@@ -82,6 +94,8 @@ func _physics_process(dt: float) -> void:
 
 func _tick(p: Ped, dt: float, P: Node3D) -> void:
 	p.said -= dt
+	if p.brolly: _umbrella(p)
+	if p.bag: p.bag.global_position = p.human.bone_pos("hand_l")
 	if p.label and p.said < 0.0:
 		p.label.queue_free()
 		p.label = null
@@ -100,7 +114,8 @@ func _tick(p: Ped, dt: float, P: Node3D) -> void:
 				p.timer = 1.1
 				_say(p, ["Whoa!", "Hey! Sidewalk!", "Look out!"].pick_random())
 	var rainy: bool = Game.wx[1] > 0.3
-	var want := p.speed * (2.6 if rainy and p.zone != "pier" else 1.0)
+	var dry: bool = p.brolly != null and p.brolly.visible
+	var want := p.speed * (2.6 if rainy and p.zone != "pier" and not dry else 1.0)
 	match p.state:
 		"dodge":
 			p.timer -= dt
@@ -147,6 +162,7 @@ func _tick(p: Ped, dt: float, P: Node3D) -> void:
 					p.state = "leave"
 					p.leg = 0
 					p.target = p.lane
+					if randf() < 0.7: _give_bag(p)
 		"inside":
 			p.timer -= dt
 			if p.timer < 0.0 and not (P and P.global_position.distance_to(p.global_position) < 0.9):
@@ -159,14 +175,14 @@ func _tick(p: Ped, dt: float, P: Node3D) -> void:
 					p.rotation.y = atan2(-p.door[1].x, -p.door[1].z)
 					p.human.visible = true
 					p.set_deferred("collision_layer", 8)
-					p.set_meta("bag", true)
+					_give_bag(p)
 					Audio.at("door", p.global_position, -22.0, 1.3)
 		"leave":
 			if _step(p, p.target, p.speed, dt):
 				p.state = "walk"
 				p.target = corner_pos(p.block, p.corner, p.off)
 		"wait":
-			p.human.play("phone" if p.mood == "busy" else "idle")
+			p.human.play("shelter" if dry else ("phone" if p.mood == "busy" else "idle"))
 			_face(p, p.target, dt)
 			var ax := p.cross_axis
 			var g: float = Game.world.green_age(1 - ax, _parity(p))
@@ -180,9 +196,10 @@ func _tick(p: Ped, dt: float, P: Node3D) -> void:
 		"chat":
 			p.human.play("talk")
 			p.timer -= dt
-			if p.timer < 0.0 or rainy:
+			if dry: p.human.play("shelter")
+			if p.timer < 0.0 or (rainy and not dry):
 				p.state = "walk"
-		"stand": p.human.play(p.get_meta("anim", "idle"))
+		"stand": p.human.play("shelter" if dry else p.get_meta("anim", "idle"))
 		"sit": p.human.play("sit")
 	# acknowledge the player on foot
 	if P and P.vehicle == null and not p.state in ["dodge", "inside"] and p.said < -9.0:
@@ -219,11 +236,14 @@ func _step(p: Ped, to: Vector3, v: float, dt: float) -> bool:
 	var dir := d.normalized()
 	# steer around people and the player
 	var push := Vector3.ZERO
-	for o in list:
-		if o == p or o.state == "inside": continue
-		var r := p.global_position - o.global_position
-		var l := r.length()
-		if l < 1.25 and l > 0.01: push += r / l * (1.25 - l) * 1.3
+	var c := _cell(p.global_position)
+	for x in [-1, 0, 1]:
+		for z in [-1, 0, 1]:
+			for o in _grid.get(c + Vector2i(x, z), []):
+				if o == p: continue
+				var r: Vector3 = p.global_position - o.global_position
+				var l := r.length()
+				if l < 1.25 and l > 0.01: push += r / l * (1.25 - l) * 1.3
 	if is_instance_valid(Game.player):
 		var r: Vector3 = p.global_position - Game.player.global_position
 		var l := r.length()
@@ -235,8 +255,79 @@ func _step(p: Ped, to: Vector3, v: float, dt: float) -> bool:
 	np.y = lerpf(np.y, City.ground_h(np), 1.0 - exp(-14.0 * dt))
 	p.global_position = np
 	_face(p, np + dir, dt)
-	p.human.locomote(p.cur)
+	if p.brolly and p.brolly.visible and p.cur > 0.15: p.human.play("brolly", clampf(p.cur / Human.NATURAL.walk, 0.5, 1.9))
+	else: p.human.locomote(p.cur)
 	return false
+
+static func _cell(p: Vector3) -> Vector2i: return Vector2i(floori(p.x / 1.3), floori(p.z / 1.3))
+
+## Work days and weekends, mornings and evenings: who is out, in what mood, and where they are going.
+static func day_part(h: float, day: int) -> String:
+	if h < 6.0 or h >= 22.5: return "night"
+	if day % 7 < 5 and (h < 9.5 or h >= 16.5 and h < 18.0): return "rush"
+	if h >= 12.0 and h < 14.0: return "lunch"
+	if h >= 18.0: return "evening"
+	return "day"
+
+func _mood() -> String:
+	var w: Dictionary = {"rush": {"busy": 6.0, "grumpy": 2.0, "calm": 1.0, "cheerful": 1.0}, "lunch": {"cheerful": 3.0, "calm": 3.0, "busy": 1.5, "grumpy": 1.0}, "evening": {"calm": 4.0, "cheerful": 4.0, "grumpy": 1.0, "busy": 0.4}, "night": {"calm": 3.0, "cheerful": 2.0, "grumpy": 2.0, "busy": 0.3}}.get(day_part(Game.clock, Game.day), {"calm": 1.0, "cheerful": 1.0, "busy": 1.0, "grumpy": 1.0})
+	var sum := 0.0
+	for k in w: sum += w[k]
+	var r := randf() * sum
+	for k in w:
+		r -= w[k]
+		if r <= 0.0: return k
+	return "calm"
+
+func _give_umbrella(p: Ped) -> void:
+	if _brolly.is_empty():
+		for c in [Color(0.10, 0.12, 0.16), Color(0.62, 0.12, 0.12), Color(0.08, 0.34, 0.42), Color(0.86, 0.66, 0.20)]:
+			var k := MeshKit.new()
+			k.box("chrome", Vector3(0, 0.30, 0), Vector3(0.018, 0.94, 0.018))
+			for q in 8:
+				var a := q * TAU / 8
+				var b := (q + 1) * TAU / 8
+				var A := Vector3(cos(a) * 0.56, 0.58, sin(a) * 0.56)
+				var B := Vector3(cos(b) * 0.56, 0.58, sin(b) * 0.56)
+				var A2 := Vector3(cos(a) * 0.30, 0.75, sin(a) * 0.30)
+				var B2 := Vector3(cos(b) * 0.30, 0.75, sin(b) * 0.30)
+				var T := Vector3(0, 0.80, 0)
+				k.quad("fabric", B, A, A2, B2, Vector2.ZERO, Vector2.ONE, c)
+				k.quad("fabric", B2, A2, T, T + Vector3(0.001, 0, 0), Vector2.ZERO, Vector2.ONE, c)
+			_brolly.append(k.build(Mats.m))
+	p.brolly = Node3D.new()
+	var mi := MeshInstance3D.new()
+	mi.mesh = _brolly.pick_random()
+	mi.visibility_range_end = 90.0
+	p.brolly.add_child(mi)
+	p.add_child(p.brolly)
+	p.brolly.visible = false
+
+static func drop_cache() -> void:
+	_brolly.clear()
+	_bags.clear()
+
+static var _bags: Array = []
+func _give_bag(p: Ped) -> void:
+	if p.bag: return
+	if _bags.is_empty():
+		for c in [Color(0.78, 0.62, 0.42), Color(0.93, 0.90, 0.84), Color(0.85, 0.36, 0.30)]:
+			var k := MeshKit.new()
+			k.box("paint", Vector3(0, -0.34, 0), Vector3(0.13, 0.30, 0.26), c, true)
+			for s in [-1.0, 1.0]: k.box("paint", Vector3(s * 0.05, -0.13, 0), Vector3(0.008, 0.14, 0.012), c * 0.7)
+			_bags.append(k.build(Mats.m))
+	p.bag = Node3D.new()
+	var mi := MeshInstance3D.new()
+	mi.mesh = _bags.pick_random()
+	mi.visibility_range_end = 70.0
+	p.bag.add_child(mi)
+	p.add_child(p.bag)
+
+## Up while it rains and its owner is out in the open.
+func _umbrella(p: Ped) -> void:
+	var up: bool = Game.wx[1] > 0.15 and p.state in ["walk", "wait", "cross", "stand", "chat", "toshop", "leave"] and Game.world.interiors.at(p.global_position).is_empty()
+	p.brolly.visible = up
+	if up: p.brolly.global_position = p.human.bone_pos("hand_r")
 
 func _arrive(p: Ped) -> void:
 	match p.zone:
@@ -268,7 +359,7 @@ func _next_corner(p: Ped) -> void:
 	var from := corner_pos(p.block, p.corner, p.off)
 	p.corner = posmod(p.corner + p.ring, 4)
 	p.target = corner_pos(p.block, p.corner, p.off)
-	if randf() < (0.75 if Game.wx[1] > 0.3 else 0.22): visit(p, from)
+	if randf() < (0.75 if Game.wx[1] > 0.3 else {"rush": 0.08, "lunch": 0.50, "evening": 0.32}.get(day_part(Game.clock, Game.day), 0.22)): visit(p, from)
 
 ## Picks an open shop on the way to the next corner. False when there is none.
 func visit(p: Ped, from: Vector3) -> bool:
@@ -445,7 +536,7 @@ func _roll(at: Vector3) -> Dictionary:
 	var ring := 1 if randf() < 0.5 else -1
 	var a := corner_pos(b, c, 0.0)
 	var e := corner_pos(b, posmod(c - ring, 4), 0.0)
-	return {"zone": "street", "pos": a.lerp(e, randf_range(0.1, 0.9)), "block": b, "corner": c, "ring": ring, "state": "chat" if randf() < 0.14 else "walk"}
+	return {"zone": "street", "pos": a.lerp(e, randf_range(0.1, 0.9)), "block": b, "corner": c, "ring": ring, "state": "chat" if randf() < {"rush": 0.05, "lunch": 0.20, "evening": 0.26}.get(day_part(Game.clock, Game.day), 0.14) else "walk"}
 
 func _on_bridge(at: Vector3) -> Dictionary:
 	var x := clampf(at.x + randf_range(-95, 95), 14.0, 436.0)
