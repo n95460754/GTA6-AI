@@ -188,4 +188,5 @@ def prev(name,L):
         cam=bpy.data.objects.new("c",bpy.data.cameras.new("c")); s.collection.objects.link(cam); s.camera=cam; cam.data.lens=48; q=math.radians(a); d=L*1.55
         cam.location=(math.sin(q)*d,-math.cos(q)*d,h*L/4.4); cam.rotation_euler=(Vector((0,0,.62*L/4.6))-cam.location).to_track_quat('-Z','Y').to_euler(); s.render.filepath=f"/tmp/v_{name}{i}.png"; bpy.ops.render.render(write_still=True); X.append(cv2.imread(s.render.filepath)); bpy.data.objects.remove(cam)
     cv2.imwrite(f"/tmp/veh_{name}.png",np.hstack(X)); bpy.data.objects.remove(g)
-for n in sys.argv[2:] or V: build(n)
+if __name__=="__main__":
+    for n in sys.argv[2:] or V: build(n)
