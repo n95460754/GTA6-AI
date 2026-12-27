@@ -162,7 +162,9 @@ func shut_down(code := 0) -> void:
 	Mats.noise = null
 	City._astar = null
 	UI._theme = null
-	for i in 2: await get_tree().process_frame
+	# the audio thread lets go of stopped sounds a moment later than the scene does
+	var t := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t < 150: await get_tree().process_frame
 	get_tree().quit(code)
 
 func _notification(what: int) -> void:

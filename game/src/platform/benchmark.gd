@@ -39,15 +39,11 @@ func _ready() -> void:
 		var ms := PackedFloat32Array()
 		var t0 := Time.get_ticks_usec()
 		var last := t0
-		var cpu := 0.0
-		var phys := 0.0
 		while Time.get_ticks_usec() - t0 < secs * 1e6 or ms.size() < 5:
 			await get_tree().process_frame
 			var now := Time.get_ticks_usec()
 			ms.append((now - last) / 1000.0)
 			last = now
-			cpu += Performance.get_monitor(Performance.TIME_PROCESS)
-			phys += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)
 		var total := 0.0
 		for x in ms: total += x
 		ms.sort()
@@ -55,7 +51,7 @@ func _ready() -> void:
 		var tail := 0.0
 		for i in worst: tail += ms[ms.size() - 1 - i]
 		var row := {"place": p[0], "frames": ms.size(), "avg_ms": snappedf(total / ms.size(), 0.01), "avg_fps": snappedf(1000.0 * ms.size() / total, 0.01), "low_1pct_fps": snappedf(1000.0 * worst / tail, 0.01),
-			"process_ms": snappedf(cpu * 1000.0 / ms.size(), 0.01), "physics_ms": snappedf(phys * 1000.0 / ms.size(), 0.01), "traffic": Game.world.traffic.cars.size(), "people": Game.world.peds.list.size(), "memory_mb": int(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576),
+			"traffic": Game.world.traffic.cars.size(), "people": Game.world.peds.list.size(), "memory_mb": int(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576),
 			"draw_calls": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), "primitives": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
 			"video_mb": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576, "nodes": Performance.get_monitor(Performance.OBJECT_NODE_COUNT)}
 		out.places.append(row)

@@ -10,7 +10,10 @@ one() {
 	local s="$1" log="$logs/$1.log" code=0
 	local scene=run_tests arg="group=$s"
 	if [ "$s" = stress ]; then scene=stress; arg="seed=1"; fi
-	timeout "${TEST_TIMEOUT:-600}" "$GODOT" --headless --fixed-fps 60 --path "$ROOT/game" "res://tests/$scene.tscn" -- "$arg" >"$log" 2>&1 || code=$?
+	# own user folder per set: sets run at the same time and must not touch each other's saves, or the player's
+	mkdir -p "$logs/$s"
+	local own=("XDG_DATA_HOME=$logs/$s" "APPDATA=$logs/$s"); [ "$(uname)" = Darwin ] && own=("HOME=$logs/$s")
+	env "${own[@]}" timeout "${TEST_TIMEOUT:-600}" "$GODOT" --headless --fixed-fps 60 --path "$ROOT/game" "res://tests/$scene.tscn" -- "$arg" >"$log" 2>&1 || code=$?
 	# a script error or a run without a result is a failure even if the exit code says otherwise
 	if grep -qE "SCRIPT ERROR|Failed to load script" "$log" || ! grep -q "^RESULT" "$log"; then code=1; fi
 	grep -E "^FAIL|SCRIPT ERROR|THROWN|^RESULT" "$log" || tail -5 "$log"
