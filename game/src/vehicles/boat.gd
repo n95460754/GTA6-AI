@@ -10,7 +10,6 @@ var aground := false
 var moor := Vector3.INF      ## where the line or anchor holds an empty boat
 var _wake: GPUParticles3D
 var _spray: Array[GPUParticles3D] = []
-var _hiss := AudioStreamPlayer3D.new()
 
 static func build(kind: String, col: Color) -> Boat:
 	var b := Boat.new()
@@ -66,7 +65,7 @@ func _ready() -> void:
 	_lamps = vis.lamps
 	seat.position = vis.seat
 	add_child(seat)
-	for p in [[_eng, spec.eng, 8.0], [_hiss, "ocean", 7.0]]:
+	for p in [[_eng, spec.eng, 8.0], [_skid, "ocean", 7.0]]:
 		p[0].stream = Audio.stream(p[1], true)
 		p[0].unit_size = p[2]
 		p[0].max_distance = 160.0
@@ -262,10 +261,11 @@ func _show(s: float, bite: float) -> void:
 	_eng.pitch_scale = clampf(rpm / spec.red * 2.1 + 0.38, 0.3, 3.0)
 	if on and not _eng.playing: _eng.play()
 	elif not on and _eng.volume_db < -60 and _eng.playing: _eng.stop()
-	_hiss.volume_db = lerpf(_hiss.volume_db, linear_to_db(maxf(0.0001, s * 0.8 * afloat)), 0.12)
-	_hiss.pitch_scale = 1.0 + s * 0.7
-	if s > 0.08 and not _hiss.playing: _hiss.play()
-	elif s < 0.03 and _hiss.volume_db < -45 and _hiss.playing: _hiss.stop()
+	# the tyre-sound player carries the rush of water here
+	_skid.volume_db = lerpf(_skid.volume_db, linear_to_db(maxf(0.0001, s * 0.8 * afloat)), 0.12)
+	_skid.pitch_scale = 1.0 + s * 0.7
+	if s > 0.08 and not _skid.playing: _skid.play()
+	elif s < 0.03 and _skid.volume_db < -45 and _skid.playing: _skid.stop()
 	_wake.emitting = afloat > 0.3 and (s > 0.06 or absf(_thr) > 0.1)
 	_wake.amount_ratio = clampf(0.25 + s, 0.0, 1.0)
 	_wake.global_position.y = Game.world.water_height(_wake.global_position) + 0.07

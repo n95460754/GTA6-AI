@@ -1113,6 +1113,14 @@ func _g() -> void:
 	ok(under and big.health > 99.0 and big.speed_kmh() > 25.0, "the Barnacle sails under the bridge", "%.0f km/h, health %.0f" % [big.speed_kmh(), big.health])
 	P.exit_vehicle(true)
 	W.harbour.clear()
+	await secs(0.2)
+	var orphans := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)
+	for q in 4:
+		W.harbour.used = W.harbour.launch("skimmer", W.harbour.berths[0][0], Color.WHITE)
+		await secs(0.05)
+		W.harbour.clear()
+	await secs(0.2)
+	ok(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT) <= orphans, "boats leave nothing behind", "%d to %d" % [orphans, Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)])
 	# up the ladder
 	P.teleport(Vector3(109.4, -1.8, -34))
 	await secs(1.0)
