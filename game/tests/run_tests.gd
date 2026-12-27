@@ -1,6 +1,6 @@
 extends Node
 ## Headless integration tests against the real game, no mocks.
-## godot --headless --fixed-fps 60 --path game res://tests/run_tests.tscn -- group=a|b|c|d|e|all
+## godot --headless --fixed-fps 60 --path game res://tests/run_tests.tscn -- group=a|b|c|d|e|f|g|all
 var passed := 0
 var failed := 0
 var main: Node
@@ -43,6 +43,8 @@ func _ready() -> void:
 		if g in ["c", "all"]: await _c()
 		if g in ["d", "all"]: await _d()
 		if g in ["e", "all"]: await _e()
+		if g in ["f", "all"]: await _f()
+		if g in ["g", "all"]: await _g()
 	for s in Saves.SLOTS:
 		for x in ["", ".bak"]:
 			if had.get(s + x, false) == false and FileAccess.file_exists(Saves._path(s) + x): DirAccess.remove_absolute(Saves._path(s) + x)
@@ -424,6 +426,9 @@ func _c() -> void:
 	M.state.left_t = 0.1
 	await secs(0.5)
 	ok(M.active == "" and int(Game.done.salt_run) == 1, "late delivery fails cleanly and can be retried")
+	ok(M._givers.get("nadia") == "across_the_bay", "a new story comes before a repeatable job")
+	Game.done["across_the_bay"] = 1
+	M._offer()
 	ok(M._givers.get("nadia") == "salt_run", "repeatable job is offered again")
 
 # ------------------------------------------------ d: Port Halcyon and chapter two
@@ -871,3 +876,315 @@ func _e() -> void:
 				if absf(c.turn()) < 0.5 or c.vis.lamps.left.visible != (c.turn() > 0.0): bad += 1
 	ok(turning > 60 and bad == 0, "traffic signals its turns", "%d lit frames, %d wrong" % [turning, bad])
 	ok(AudioServer.get_bus_index("UI") > 0, "interface sounds have their own bus")
+
+# ------------------------------------------------ f: Lantern Bridge and Lantern Key
+func _ray(x: float, z: float, from: float) -> float:
+	var h := P.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(x, from, z), Vector3(x, -30, z), 1))
+	return h.position.y if h else -99.0
+
+## Steers a vehicle towards a point the way a player would: turning first, slowing for tight turns.
+func _steer_to(v: Vehicle, t: Vector3, gas := 1.0) -> void:
+	var l := v.global_transform.affine_inverse() * Vector3(t.x, v.global_position.y, t.z)
+	var a := atan2(l.x, -l.z)
+	P.touch_move = Vector2(clampf(a * (1.6 if v is Boat else 0.9), -1, 1), -gas if absf(a) < (0.5 if v is Boat else 1.2) else -gas * (0.2 if v is Boat else 0.45))
+
+func _follow(v: Vehicle, pts: Array, r: float, limit: float, top := 99.0) -> bool:
+	var i := 0
+	var t := 0.0
+	while i < pts.size() and t < limit:
+		_steer_to(v, pts[i], 1.0 if v.fwd_speed() < top else 0.0)
+		await get_tree().physics_frame
+		t += 1.0 / 60.0
+		if Vector2(v.global_position.x - pts[i].x, v.global_position.z - pts[i].z).length() < r: i += 1
+	P.touch_move = Vector2.ZERO
+	return i == pts.size()
+
+func _f() -> void:
+	Settings.set_preset(0)
+	await _game()
+	Game.clock = 14.0
+	Game.clock_rate = 0.0
+	Game.lock_weather = true
+	W.traffic.max_override = 0
+	W.peds.max_override = 0
+	W.traffic.clear()
+	W.peds.clear()
+	# what the code believes about heights is what the physics has
+	var off := []
+	P.teleport(Vector3(200, Key.deck_h(200) + 0.2, Key.BZ))
+	W.stream_all_near(P.global_position)
+	await secs(0.2)
+	for q in 140:
+		var x := 10.0 + q * 3.1
+		for z in [-3.0, 3.0, -7.6, 7.6]:
+			var h := _ray(x, Key.BZ + z, Key.deck_h(x) + 1.0)
+			if absf(h - City.ground_h(Vector3(x, Key.deck_h(x), Key.BZ + z))) > 0.06: off.append([x, z, h])
+	ok(off.is_empty(), "the bridge deck is solid from shore to shore", off.slice(0, 4))
+	P.teleport(Vector3(560, 0.4, -40))
+	W.stream_all_near(P.global_position)
+	await secs(0.2)
+	off = []
+	for q in Key.EDGES.size():
+		if q == 0: continue
+		for w in 21:
+			var c: Vector3 = Key.node(Key.EDGES[q][0]).lerp(Key.node(Key.EDGES[q][1]), w / 20.0)
+			if absf(_ray(c.x, c.z, 3.0)) > 0.06: off.append(["road", c])
+	for q in 4:
+		for w in 21:
+			var c: Vector3 = Key.corner(q).lerp(Key.corner(q + 1), w / 20.0)
+			if absf(_ray(c.x, c.z, 1.6) - 0.15) > 0.06: off.append(["walk", c, _ray(c.x, c.z, 1.6)])
+	for d in Key.DOCKS:
+		for w in 20:
+			var x := lerpf(d.a, d.b, 0.04 + w * 0.048)
+			if absf(_ray(x, d.z, 1.6) - Key.DOCK_Y) > 0.06: off.append(["dock", x, _ray(x, d.z, 1.6)])
+	ok(off.is_empty(), "island roads, pavements and docks are solid", off.slice(0, 4))
+	var sunk := 0
+	for q in 200:
+		var a := q * TAU / 200.0
+		var x := Key.MID.x + cos(a) * 124.0
+		var z := Key.MID.z + sin(a) * 124.0
+		if Key.edge(x, z) < 20.0 and absf(z - Key.BZ) > 12.0 and _ray(x, z, 60.0) < Key.shore_h(x, z) - 0.35: sunk += 1
+	ok(sunk == 0, "the island beach carries weight", sunk)
+	# directions
+	var way := City.route(City.CAFE, Vector3(648, 0, -120))
+	var L := 0.0
+	var wet := 0
+	for q in range(1, way.size()):
+		L += way[q].distance_to(way[q - 1])
+		for w in 11:
+			var p: Vector3 = way[q].lerp(way[q - 1], w / 10.0)
+			if p.x > 12.0 and p.x < 440.0 and absf(p.z - Key.BZ) > 2.0: wet += 1
+	ok(way.size() > 4 and wet == 0 and L > 700.0 and L < 1300.0, "GPS leads over the bridge to the island", "%d points, %.0f m" % [way.size(), L])
+	way = City.route(Vector3(648, 0, -120), Vector3(-201, 0, 300))
+	ok(way.size() > 4 and way[-1].distance_to(Vector3(-201, 0, 300)) < 1.0, "and back into the city", way.size())
+	ok(City.place(Vector3(200, 10, -100)) == Key.BRIDGE and City.district(Vector3(560, 0, -100)) == Key.NAME and City.place(Vector3(200, -1, 60)) == Key.BAY and City.place(Vector3(20, 0, 20)) == "Halcyon Beach", "places have names", [City.place(Vector3(200, 10, -100)), City.place(Vector3(650, 0, -100)), City.place(Vector3(200, -1, 60))])
+	# really drive a car from the city to the island
+	var car: Vehicle = W.traffic.deliver_owned("solano", Vector3(-20, 0, -100))
+	car.global_transform = Transform3D(Basis(Vector3.UP, -PI / 2), Vector3(-30, 0.3, -96.6))
+	car.reset_physics_interpolation()
+	P.teleport(Vector3(-30, 0.2, -90))
+	await secs(0.5)
+	P.enter_vehicle(car, true)
+	var pts := []
+	for q in 47: pts.append(Vector3(-20 + q * 10.0, 0, -96.6))
+	var there := await _follow(car, pts, 6.0, 50.0, 22.0)
+	ok(there and car.global_position.y > -0.3 and car.global_basis.y.y > 0.95 and car.health > 97.0, "a car drives across the bridge", "at %s, health %.0f" % [car.global_position.snappedf(0.1), car.health])
+	P.exit_vehicle(true)
+	# traffic uses it as well, up on the deck
+	W.traffic.max_override = 16
+	P.teleport(Vector3(200, Key.deck_h(200) + 0.2, Key.BZ + 7.8))
+	W.traffic.prewarm()
+	var seen := {}
+	var low := 0
+	var crossed := {}
+	for q in 60 * 40:
+		await get_tree().physics_frame
+		for c in W.traffic.cars:
+			var p: Vector3 = c.global_position
+			if p.x < 20.0 or p.x > 640.0: continue
+			seen[c] = true
+			if absf(p.y - City.road_h(p)) > 0.4: low += 1
+			if p.x > 460.0: crossed[c] = true
+	ok(seen.size() > 2 and low == 0, "traffic crosses the bridge on the deck", "%d cars, %d on the island, %d misplaced" % [seen.size(), crossed.size(), low])
+	W.traffic.max_override = 0
+	W.traffic.clear()
+	W.peds.max_override = 14
+	W.peds.clear()
+	P.teleport(Vector3(470, 0.4, -60))
+	W.stream_all_near(P.global_position)
+	W.peds.prewarm(P.global_position)
+	await secs(6.0)
+	var bad := 0
+	for p in W.peds.list: if absf(p.global_position.y - City.ground_h(p.global_position)) > 0.4: bad += 1
+	ok(W.peds.list.size() > 3 and bad == 0, "people live on the island", "%d there, %d misplaced" % [W.peds.list.size(), bad])
+	W.peds.max_override = 0
+	W.peds.clear()
+
+# ------------------------------------------------ g: boats
+func _g() -> void:
+	Settings.set_preset(0)
+	await _game()
+	var M := W.missions
+	Game.clock = 14.0
+	Game.clock_rate = 0.0
+	Game.lock_weather = true
+	W.traffic.max_override = 0
+	W.peds.max_override = 0
+	W.traffic.clear()
+	W.peds.clear()
+	# boats at the dock
+	P.teleport(Vector3(100, 0.2, -34))
+	P.yaw = 0.0
+	W.harbour.prewarm()
+	await secs(4.0)
+	var moored := []
+	var tilt := 1.0
+	for q in 3: if not is_instance_valid(W.harbour.boats[q]): print("  berth ", q, " is empty")
+	for b in W.harbour.boats:
+		if is_instance_valid(b) and b.global_position.x < 150.0:
+			moored.append(b)
+			tilt = minf(tilt, b.global_basis.y.y)
+	var drift := 0.0
+	for q in moored.size(): drift = maxf(drift, Vector2(moored[q].global_position.x - W.harbour.berths[q][0].origin.x, moored[q].global_position.z - W.harbour.berths[q][0].origin.z).length())
+	ok(moored.size() == 3 and tilt > 0.97 and drift < 1.0, "three boats lie at the city dock", "%d, tilt %.3f, drift %.2f m" % [moored.size(), tilt, drift])
+	Game.set_weather("Tropical storm", true)
+	await secs(12.0)
+	tilt = 1.0
+	for b in moored: tilt = minf(tilt, b.global_basis.y.y)
+	drift = 0.0
+	for q in moored.size(): drift = maxf(drift, Vector2(moored[q].global_position.x - W.harbour.berths[q][0].origin.x, moored[q].global_position.z - W.harbour.berths[q][0].origin.z).length())
+	ok(tilt > 0.85 and drift < 1.6, "they ride out a storm", "tilt %.3f, drift %.2f m" % [tilt, drift])
+	Game.set_weather("Clear", true)
+	Game.lock_weather = true
+	# aboard the way a player does it
+	var boat: Boat = moored[0]
+	P.teleport(Vector3(boat.global_position.x, 0.1, -34.6))
+	await secs(0.3)
+	ok(P.nearest_vehicle() is Boat, "the dock offers a boat", P.nearest_vehicle())
+	P.enter_vehicle(P.nearest_vehicle())
+	var aboard: bool = await until(func() -> bool: return P.vehicle is Boat, 8)
+	ok(aboard, "Kai climbs aboard")
+	boat = P.vehicle
+	ok(W.harbour.used == boat, "and the boat is his for now")
+	await _follow(boat, [Vector3(150, 0, -45), Vector3(190, 0, 10)], 9.0, 20.0)
+	P.touch_move = Vector2(0, -1)
+	var top := 0.0
+	for q in 60 * 7:
+		await get_tree().physics_frame
+		top = maxf(top, boat.speed_kmh())
+	ok(top > 65.0 and top < 105.0 and boat.global_basis.y.y > 0.85, "the Skimmer gets going", "%.0f km/h" % top)
+	var yaw := boat.global_rotation.y
+	P.touch_move = Vector2(1, -0.6)
+	await secs(1.5)
+	var turn := angle_difference(yaw, boat.global_rotation.y)
+	ok(turn < -0.35 and boat.global_basis.y.y > 0.7, "steering right turns right", "%.0f degrees" % rad_to_deg(turn))
+	P.touch_move = Vector2(0, 1)
+	await until(func() -> bool: return boat.fwd_speed() < -1.0, 14)
+	ok(boat.fwd_speed() < -1.0, "reverse works", boat.fwd_speed())
+	P.touch_move = Vector2.ZERO
+	# leave into the water, climb back aboard
+	await secs(3.0)
+	P.exit_vehicle(true)
+	await secs(1.0)
+	ok(P.swimming and P.vehicle == null, "getting out at sea means swimming")
+	ok(P.nearest_vehicle() == boat, "the boat can be reached from the water")
+	P.enter_vehicle(boat)
+	ok(await until(func() -> bool: return P.vehicle == boat, 8), "and boarded again")
+	# saved and loaded at sea
+	var at := boat.global_position
+	var s := Game.to_dict()
+	s = JSON.parse_string(JSON.stringify(s))
+	await main.enter_game(s)
+	P = main.player
+	W = main.world
+	M = W.missions
+	Game.clock_rate = 0.0
+	W.traffic.max_override = 0
+	W.peds.max_override = 0
+	await secs(1.0)
+	ok(P.vehicle is Boat and P.vehicle.global_position.distance_to(at) < 6.0, "a save at sea puts Kai back at the wheel", P.vehicle)
+	boat = P.vehicle
+	# capsized and stranded boats
+	boat.global_transform = Transform3D(Basis(Vector3.FORWARD, PI * 0.95), Vector3(180, -0.6, 20))
+	boat.linear_velocity = Vector3.ZERO
+	await secs(3.0)
+	if boat.global_basis.y.y < 0.4: boat.recover()
+	await secs(3.0)
+	ok(boat.global_basis.y.y > 0.9 and boat.afloat > 0.5, "a capsized boat is righted", boat.global_basis.y.y)
+	boat.global_transform = Transform3D(Basis(Vector3.UP, PI / 2), Vector3(24, 1.0, 70))
+	await secs(4.0)
+	var stuck := boat.aground
+	boat.recover()
+	await secs(3.0)
+	ok(stuck and boat.afloat > 0.5 and boat.global_position.x > 60.0, "a stranded boat goes back to the dock", boat.global_position)
+	# the end of the world
+	boat.global_transform = Transform3D(Basis(Vector3.UP, -PI / 2), Vector3(820, City.SEA - 0.4, 60))
+	boat.reset_physics_interpolation()
+	P.touch_move = Vector2(0, -1)
+	await secs(14.0)
+	P.touch_move = Vector2.ZERO
+	ok(boat.global_position.x < World.SEA_END - 2.0, "the current turns boats back", boat.global_position.x)
+	# the heavy boat, under the bridge between the pylons
+	P.exit_vehicle(true)
+	var big: Boat = W.harbour.launch("barnacle", Transform3D(Basis(Vector3.UP, 0), Vector3(225, City.SEA, -50)), Color.WHITE)
+	await secs(1.0)
+	P.enter_vehicle(big, true)
+	var under := await _follow(big, [Vector3(225, 0, -100), Vector3(225, 0, -150)], 9.0, 40.0)
+	ok(under and big.health > 99.0 and big.speed_kmh() > 25.0, "the Barnacle sails under the bridge", "%.0f km/h, health %.0f" % [big.speed_kmh(), big.health])
+	P.exit_vehicle(true)
+	W.harbour.clear()
+	# up the ladder
+	P.teleport(Vector3(109.4, -1.8, -34))
+	await secs(1.0)
+	var swam := P.swimming
+	await _use()
+	await secs(0.5)
+	ok(swam and not P.swimming and P.global_position.y > -0.2 and Key.on_dock(P.global_position), "the dock has a ladder", P.global_position)
+	# leisure boats keep moving and stay clear of the columns
+	var a0: Vector3 = W.harbour.sailors[0].body.global_position
+	var hit := 0
+	for q in 60 * 45:
+		W.harbour._physics_process(1.0 / 60.0)
+		if q % 30: continue
+		for k in W.harbour.sailors:
+			var p: Vector3 = k.body.global_position
+			if absf(p.z - Key.BZ) < 13.0 and (p.x < 190.0 or p.x > 260.0): hit += 1
+			if City.beach_h(p.x, p.z) > City.SEA - 1.2: hit += 1
+	ok(hit == 0 and W.harbour.sailors[0].body.global_position.distance_to(a0) > 5.0, "leisure boats sail clear of everything", hit)
+	# story: a car does not count as a boat
+	Game.done["first_light"] = 1
+	M._offer()
+	M.start("across_the_bay")
+	await _talk()
+	ok(M.objective().type == "enter", "Nadia hands over the rolls", M.objective())
+	var car: Vehicle = W.traffic.deliver_owned("solano", Vector3(-12, 0, 20))
+	P.enter_vehicle(car, true)
+	await secs(0.3)
+	ok(M.objective().type == "enter", "a car is not a boat")
+	P.exit_vehicle(true)
+	P.teleport(Vector3(100, 0.2, -34))
+	W.harbour.prewarm()
+	await secs(1.0)
+	P.enter_vehicle(P.nearest_vehicle(), true)
+	await secs(0.3)
+	ok(M.objective().type == "goto", "the boat does")
+	boat = P.vehicle
+	await _follow(boat, [Vector3(130, 0, -45), Vector3(225, 0, -50), Vector3(320, 0, -55), Vector3(352, 0, -54), Vector3(366, 0, -53), Vector3(376, 0, -52)], 9.0, 60.0, 13.0)
+	P.touch_move = Vector2.ZERO
+	await secs(1.0)
+	ok(M.objective().type == "talk", "the crossing works", "%s %s" % [M.objective().type, boat.global_position])
+	boat.global_transform = Transform3D(Basis(Vector3.UP, PI / 2), Vector3(378, City.SEA - 0.4, -47.4))
+	boat._still()
+	await secs(1.0)
+	P.exit_vehicle(true)
+	await secs(0.3)
+	ok(Key.on_dock(P.global_position) and not P.swimming, "Kai steps onto the island dock", P.global_position)
+	await _to_target()
+	await _use()
+	await _talk()
+	ok(Game.done.has("across_the_bay") and M._givers.get("iris") == "bay_slalom", "Across the Bay completes", M._givers)
+	# the race, really driven
+	M.start("bay_slalom")
+	await _talk()
+	W.harbour.clear()
+	W.harbour.enabled = false
+	for k in W.harbour.sailors: k.body.global_position.y = -60.0
+	boat = W.harbour.launch("skimmer", Transform3D(Basis(Vector3.UP, PI / 2), Vector3(366, City.SEA, -44)), Color.RED)
+	P.enter_vehicle(boat, true)
+	await secs(0.2)
+	ok(M.objective().type == "race", "the clock starts aboard", M.objective().type)
+	var t := 0.0
+	while M.active == "bay_slalom" and t < 175.0:
+		_steer_to(boat, M.target)
+		await get_tree().physics_frame
+		t += 1.0 / 60.0
+	P.touch_move = Vector2.ZERO
+	ok(Game.done.has("bay_slalom") and boat.health > 80.0, "Bay Slalom can be won", "%.1f s, boat health %.0f" % [float(Game.stats.get("best_bay", 0.0)), boat.health])
+	ok(float(Game.stats.get("sailed", 0.0)) > 900.0, "distance at sea is counted", Game.stats.get("sailed"))
+	W.harbour.enabled = true
+	# old saves know nothing about boats
+	var old := Game.to_dict()
+	old.erase("boat")
+	await main.enter_game(old)
+	P = main.player
+	ok(is_instance_valid(P), "saves without boats load")

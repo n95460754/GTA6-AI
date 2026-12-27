@@ -4,8 +4,9 @@ var bad := {}
 var worst := 0.0
 func watch(where: String) -> void:
 	for v in get_tree().get_nodes_in_group("vehicle"):
-		worst = maxf(worst, v.global_position.y)
-		if (v.global_position.y > 1.5 or v.global_basis.y.y < 0.5) and not bad.has(v.get_instance_id()):
+		var up: float = v.global_position.y - maxf(0.0, City.ground_h(v.global_position))      # the bridge is high
+		worst = maxf(worst, up)
+		if (up > 1.5 or v.global_basis.y.y < 0.5) and not bad.has(v.get_instance_id()):
 			bad[v.get_instance_id()] = true
 			var near := []
 			for o in get_tree().get_nodes_in_group("vehicle"): if o != v and o.global_position.distance_to(v.global_position) < 9.0: near.append("%s %.1fm" % [o.id, o.global_position.distance_to(v.global_position)])
@@ -25,8 +26,11 @@ func _ready() -> void:
 	var P: Player = main.player
 	Game.clock_rate = 0.0
 	Game.clock = 17.0
-	for i in 16:
+	for i in 20:
 		var at := Vector3([-101.0, -121.5, 3.0, -201.0][i % 4], 0.2, randf_range(-300, 580))
+		if i >= 16:         # the bridge and the island
+			at = [Vector3(90, 0, Key.BZ + 7.8), Vector3(300, 0, Key.BZ - 7.8), Vector3(481, 0, -60), Vector3(560, 0, -14)][i - 16]
+			at.y = City.road_h(at) + 0.3
 		P.teleport(at, randf() * TAU)
 		W.stream_all_near(at)
 		W.traffic.prewarm()

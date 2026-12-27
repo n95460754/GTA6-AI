@@ -37,6 +37,21 @@ const DEF := {
 	"portnight": {"pos": [4, 0.3, 508], "yaw": 3.75, "clock": 21.5, "open": true},
 	"van": {"pos": [-12, 0.3, 452], "yaw": 0.6, "clock": 9.5, "mission": ["cold_chain", 1]},
 	"portmap": {"pos": [-20, 0.3, 440], "yaw": 3.14, "clock": 12.0, "open": true, "ui": "map"},
+	"bridge": {"pos": [4, 0.3, -88], "yaw": -1.85, "clock": 18.4},
+	"deck": {"pos": [118, 11, -92.4], "yaw": -1.75, "clock": 18.9},
+	"iris": {"pos": [449.5, 0.3, -49], "yaw": 0.75, "clock": 19.3},
+	"village": {"pos": [474, 0.3, -86], "yaw": -0.55, "clock": 19.7},
+	"bay": {"pos": [150, 0, 20], "yaw": -0.95, "clock": 18.75, "boat": "skimmer", "look": -0.25},
+	"decknight": {"pos": [120, 11, -92.3], "yaw": -1.45, "clock": 21.0},
+	"key": {"pos": [452, 0.3, -90], "yaw": -1.25, "clock": 16.5},
+	"keydock": {"pos": [430, 0.3, -52], "yaw": 1.15, "clock": 18.7},
+	"bar": {"pos": [662, 0.4, -112], "yaw": -2.2, "clock": 19.6},
+	"park": {"pos": [530, 0.3, -100], "yaw": -1.57, "clock": 20.6},
+	"boatdock": {"pos": [70, 0.3, -34], "yaw": -1.45, "clock": 17.6},
+	"skimmer": {"pos": [150, 0, -40], "yaw": -1.9, "clock": 18.3, "boat": "skimmer"},
+	"barnacle": {"pos": [330, 0, -30], "yaw": -1.7, "clock": 17.0, "boat": "barnacle", "look": 0.9},
+	"helm": {"pos": [150, 0, -40], "yaw": -1.9, "clock": 17.5, "boat": "skimmer", "cam": 2},
+	"keymap": {"pos": [452, 0.3, -90], "yaw": 1.571, "clock": 17.2, "ui": "map"},
 	"fogday": {"pos": [-101, 0.3, 40], "yaw": 2.9, "clock": 10.0, "wx": "Fog"},
 	"crouch": {"pos": [3, 0.3, 40], "yaw": 2.6, "clock": 16.5, "crouch": true},
 	"firstperson": {"pos": [-101, 0.3, 40], "yaw": 2.9, "clock": 16.5, "cam": 2},
@@ -96,10 +111,19 @@ func _shot(main: Node, n: String, d: Dictionary, a: Dictionary) -> void:
 			P.cam_mode = d.get("cam", 0)
 			v.linear_velocity = -v.global_basis.z * (0.0 if d.has("look") else 9.0)
 			if d.has("look"): P.yaw += d.look
+		elif d.has("boat"):
+			var b: Boat = Game.world.harbour.launch(d.boat, Transform3D(Basis(Vector3.UP, d.yaw), Vector3(d.pos[0], City.SEA, d.pos[2])), Color(0.72, 0.10, 0.07))
+			await get_tree().physics_frame
+			P.enter_vehicle(b, true)
+			P.cam_mode = d.get("cam", 0)
+			P.touch_move = Vector2(0.1, -1)
+			b.linear_velocity = -b.global_basis.z * b.spec.top * 0.7
+			if d.has("look"): P.yaw += d.look
 		else: P.cam_mode = d.get("cam", 0)
 		P.set_crouch(d.has("crouch"))
 		if d.has("signal"): P.vehicle.indicate(d.signal)
-		P.touch_move = Vector2(0, 1) if d.has("back") else Vector2.ZERO
+		if not d.has("boat"): P.touch_move = Vector2(0, 1) if d.has("back") else Vector2.ZERO
+		Game.world.harbour.prewarm()
 		if d.has("talk"): Game.world.missions.start("first_light")
 		if d.has("mission"):
 			var st := {"lit": d.lit, "left_t": 61.0} if d.has("lit") else {}
@@ -133,4 +157,4 @@ func _shot(main: Node, n: String, d: Dictionary, a: Dictionary) -> void:
 		main.hud.cinema(false)
 		main.hud.hide_line()
 		main.player.cam.make_current()
-	if d.has("car"): main.player.exit_vehicle(true)
+	if d.has("car") or d.has("boat"): main.player.exit_vehicle(true)
