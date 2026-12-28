@@ -4,6 +4,7 @@ name: platforms
 on:
   push:
     branches: ["main", "claude/**"]
+    paths-ignore: ["Documentation/**", "README.md"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -73,7 +74,10 @@ jobs:
         with: { name: windows-logs, path: run-logs, if-no-files-found: ignore }
   macos:
     needs: export
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix: { machine: [macos-latest, macos-15-intel] }      # Apple silicon and Intel: the app holds both
+    runs-on: ${{ matrix.machine }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -105,4 +109,4 @@ jobs:
         run: SKIP_IMPORT=1 Scripts/test.sh m n o
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: macos-logs, path: run-logs, if-no-files-found: ignore }
+        with: { name: "logs-${{ matrix.machine }}", path: run-logs, if-no-files-found: ignore }
