@@ -1,6 +1,6 @@
 name: picture
-# Draws the city at six times of day on real Windows with Direct3D 12 (by the processor, there is no graphics card)
-# and fails when large parts of the picture are black.
+# Draws the city at several times of day on real Windows with Direct3D 12 (by the processor, there is no graphics card)
+# and fails when large parts of the picture are black or burnt out.
 on:
   push:
     branches: ["main", "claude/**"]
@@ -31,7 +31,7 @@ jobs:
       - name: Draw
         run: |
           mkdir -p run-logs
-          timeout 900 "$GODOT" --path game --resolution 640x360 --windowed res://tests/picture.tscn -- why "out=$(cygpath -m "$PWD/run-logs")" | tee run-logs/picture.log
+          timeout 900 "$GODOT" --path game --resolution 640x360 --windowed res://tests/picture.tscn -- "out=$(cygpath -m "$PWD/run-logs")" | tee run-logs/picture.log
           grep -q "RESULT picture dark=0" run-logs/picture.log
       - uses: actions/upload-artifact@v4
         if: always()

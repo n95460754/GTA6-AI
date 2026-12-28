@@ -2,7 +2,7 @@ extends Node
 ## Looks at the finished picture on a machine with a screen: large areas of pure black or white mean broken numbers in a shader.
 ## Found on real Windows with Direct3D 12, where parts of the evening were black or white. "why" repeats it without one effect at a time.
 ## godot --path game --resolution 640x360 res://tests/picture.tscn -- [why] [out=<folder>]
-const TIMES := [16.0, 17.2, 18.9, 21.5, 4.0, 7.0]
+const TIMES := [16.0, 18.9, 21.5, 17.2, 18.9, 21.5, 20.0, 4.0, 7.0]
 var out := ""
 var main: Node
 
@@ -27,19 +27,21 @@ func _ready() -> void:
 	var shown := await _black(17.2, "warm up")
 	for t in TIMES:
 		shown = await _black(t, "clock %.1f" % t)
-		if shown > 0.12: bad += 1
+		if shown > 0.04: bad += 1
 	if why:
 		var e: Environment = Game.world.env
 		var mat: ShaderMaterial = Game.world.sky_mat
 		var code := mat.shader.code
-		var safe := code.replace("* 0.5 + 0.5;\n	float mu", "* 0.499 + 0.501;\n	float mu").replace("max(d.y, 0.0);", "clamp(d.y, 0.0, 0.999);")
-		var capped := code.replace("smoothstep(0.05, 0.75, d.y) * 0.65));", "smoothstep(0.05, 0.75, d.y) * 0.65));\n	COLOR = clamp(COLOR, vec3(0.0), vec3(24.0));")
-		print("PICTURE patches apply: ", safe != code, " ", capped != code)
 		var use := func(c: String) -> void:
 			var sh := Shader.new()
 			sh.code = c
 			mat.shader = sh
-		await _round("as shipped")
+		code = code.replace("COLOR = clamp(COLOR, vec3(0.0), vec3(24.0));", "")      # the shader without its cure
+		use.call(code)
+		var safe := code.replace("clamp(d.y, 0.0, 1.0);", "clamp(d.y, 0.0, 0.999);").replace("clamp(az, 0.0, 1.0)", "clamp(az, 0.001, 1.0)")
+		var capped := code.replace("smoothstep(0.05, 0.75, d.y) * 0.65));", "smoothstep(0.05, 0.75, d.y) * 0.65));\n	COLOR = clamp(COLOR, vec3(0.0), vec3(24.0));")
+		print("PICTURE patches apply: ", safe != code, " ", capped != code)
+		await _round("without the cure")
 		e.fog_aerial_perspective = 0.0
 		await _round("no aerial")
 		e.fog_aerial_perspective = 0.55
@@ -58,7 +60,7 @@ func _ready() -> void:
 		use.call(code)
 		await _round("sun not in the sky")
 		Game.world.sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_AND_SKY
-		await _round("as shipped again")
+		await _round("without the cure again")
 	print("RESULT picture dark=%d" % bad)
 	Game.shut_down(1 if bad else 0)
 

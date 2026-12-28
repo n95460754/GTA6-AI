@@ -87,10 +87,13 @@ jobs:
           echo "GAME=$app/Contents/MacOS/$(ls "$app/Contents/MacOS")" >> "$GITHUB_ENV"
       - name: Start the exported game without a window
         run: Scripts/try_export.sh "$GAME" headless
+      - name: Start the exported game in a window
+        continue-on-error: true        # a virtual Mac may not offer Metal to programs; the log says what happened
+        run: Scripts/try_export.sh "$GAME" window
       - name: Install Godot
         run: |
-          curl -fsSLO "$BASE/Godot_v${GODOT_VERSION}_macos.universal.zip"
-          ditto -xk "Godot_v${GODOT_VERSION}_macos.universal.zip" godot
+          curl -fsSLO "$BASE/Godot_v${GODOT_VERSION}_macos.$(uname -m).zip"
+          ditto -xk "Godot_v${GODOT_VERSION}_macos.$(uname -m).zip" godot
           echo "GODOT=$PWD/godot/Godot.app/Contents/MacOS/Godot" >> "$GITHUB_ENV"
       - name: Import and compile
         run: source Scripts/lib.sh; need_godot; import_assets

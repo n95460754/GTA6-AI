@@ -202,6 +202,7 @@ func _shot(main: Node, n: String, d: Dictionary, a: Dictionary) -> void:
 					for o in g.things: if o[2] and o[1] > 2.0 and o[1] < 10.8: want = o[0]
 					g.safe = 1.0
 					g.step(1.0 / 60.0, signf(want - g.x))
+				g.safe = 0.0
 				g.set_process(false)
 				g.queue_redraw()
 			"choice": main.hud.open_choice(Game.world.missions.objective(), Game.world.missions.choose)
