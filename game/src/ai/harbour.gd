@@ -74,9 +74,14 @@ func restore(d: Dictionary) -> Boat:
 	return used
 
 func to_dict() -> Dictionary:
-	if not is_instance_valid(used) or used.is_queued_for_deletion() or used.aground: return {}
+	if not is_instance_valid(used) or used.is_queued_for_deletion(): return {}
 	var p := used.global_position
-	return {"id": used.id, "pos": [p.x, p.y, p.z], "yaw": used.global_rotation.y, "color": [used.paint.r, used.paint.g, used.paint.b], "health": used.health, "inside": used.driver != null}
+	var yaw := used.global_rotation.y
+	if used.aground:             # washed up: the save keeps the boat, towed to the nearest free berth
+		var t := free_berth(p, used)
+		p = t.origin
+		yaw = t.basis.get_euler().y
+	return {"id": used.id, "pos": [p.x, p.y, p.z], "yaw": yaw, "color": [used.paint.r, used.paint.g, used.paint.b], "health": used.health, "inside": used.driver != null}
 
 ## Called when the player takes the wheel: the boat no longer belongs to its berth.
 func took(b: Boat) -> void:

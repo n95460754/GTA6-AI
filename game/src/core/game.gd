@@ -127,6 +127,7 @@ func from_dict(d: Dictionary) -> void:
 		if d.has(k): set(k, type_convert(d[k], typeof(get(k))))
 	if not WEATHER.has(weather): weather = "Clear"
 	wx = WEATHER[weather].duplicate()
+	wet = 1.0 if wx[1] > 0.05 else 0.0       # it has been raining: the streets are not dry
 	pending = d
 
 func reset() -> void:
@@ -168,9 +169,7 @@ func shut_down(code := 0) -> void:
 	Mats.noise = null
 	City._astar = null
 	UI._theme = null
-	# the audio thread lets go of stopped sounds a moment later than the scene does
-	var t := Time.get_ticks_msec()
-	while Time.get_ticks_msec() - t < 150: await get_tree().process_frame
+	await Audio.settled()
 	get_tree().quit(code)
 
 func _notification(what: int) -> void:

@@ -3,11 +3,12 @@ extends Node
 const VERSION := 3
 const SLOTS := ["autosave", "slot1", "slot2", "slot3"]
 var _auto := 0.0
+var dir := "user://saves"      ## the tests use a folder of their own
 
-func _path(slot: String) -> String: return "user://saves/%s.json" % slot
+func _path(slot: String) -> String: return "%s/%s.json" % [dir, slot]
 
 func write(slot: String, data: Dictionary) -> bool:
-	DirAccess.make_dir_recursive_absolute("user://saves")
+	DirAccess.make_dir_recursive_absolute(dir)
 	var body := JSON.stringify(data)
 	var doc := JSON.stringify({"version": VERSION, "sum": body.sha256_text(), "body": body, "stamp": Time.get_datetime_string_from_system(false, true)})
 	var tmp := _path(slot) + ".tmp"
