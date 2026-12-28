@@ -1,4 +1,17 @@
 # Changelog
+## 0.7.0 - Solid Ground
+A release about reliability. The game now runs on real Windows and macOS machines after every push, and that found a fault nobody could see here.
+- Fixed: on Windows with Direct3D 12 whole evenings turned white or black (bug 31)
+- Fixed: a shop filled a third of Rex's Garage (bug 32); people walked through shop walls, posts and trees or set off for the middle of the map after a chat (33 to 36); a boat washed ashore was lost by saving (37); streets were dry after loading in the rain (38); things could be used through walls (39). The full list is in [BUG_TRACKER](BUG_TRACKER.md)
+- New: two more buildings with rooms. The foyer of the Moonlight Cinema has popcorn and Lantern Run, an arcade game with a high score and a prize; the Lantern Bakery on the island sells warm buns
+- New: Water Taxi, a repeatable job for Iris: take two people across the bay by boat, one each way. Passengers now ride in boats
+- New: a boat without throttle is drawn alongside a free berth
+- Movement: a jump pressed slightly too early or too late still counts, Kai climbs out of the water onto docks, and he uses the thing he looks at
+- Driving: a car can be steered while braking hard; a damaged car pulls less and a badly damaged one pulls to one side
+- Sound: rooms echo according to their size; steps sound different on wood, sand and wet streets
+- Tests: 372 to 427 checks, a soak test that lets the city run by itself, a picture check on Windows, and the whole suite on real Windows and macOS
+- Saves from 0.5.0 and 0.6.0 load, each checked with a file written by the old version
+
 ## 0.6.0 - Open Doors
 - New: six buildings with real rooms: the clothes shop Threadline, Papaya Juice, a hotel, Solaria Tower with a lift to a viewing deck, a port warehouse and Kai's home. Sliding doors, opening hours, staff and visitors, sound changes, no rain inside. Kai can shop, eat, change clothes and sleep there
 - New: car doors open and shut when Kai gets in or out. Working instruments on the dashboard: speed, engine speed, gear, condition. Wheel colours and window tint in the garage, kept in saves

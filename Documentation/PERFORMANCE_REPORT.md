@@ -1,37 +1,39 @@
-# Performance report, version 0.6.0
+# Performance report, version 0.7.0
 **No graphics card was available. These numbers do not predict the frame rate on a real computer or phone.**
 
-Machine: Intel Xeon 2.10 GHz, 4 threads, Linux container, no GPU. Measured 27 December 2026.
+Machine: Intel Xeon 2.10 GHz, 4 threads, Linux container, no GPU. Measured 28 December 2026.
 
 ## Simulation only
 Source version, no drawing (`--headless --fixed-fps 60 -- --benchmark secs=3`): one frame is one 60 Hz step of physics, traffic, people and scripts. The budget for 60 FPS is 16.7 ms.
 
 | Place | Average ms per frame | Cars | People | Memory MB |
 |---|---|---|---|---|
-| Ocean Parade | 2.23 | 8 | 13 | 386 |
-| Halcyon Beach | 1.99 | 9 | 10 | 385 |
-| Flamingo Avenue, night | 1.90 | 5 | 9 | 385 |
-| Downtown | 1.77 | 9 | 10 | 388 |
-| Port Halcyon | 1.90 | 9 | 10 | 388 |
-| Lantern Bridge | 1.98 | 9 | 10 | 389 |
-| Lantern Key | 1.95 | 9 | 10 | 391 |
-| Ocean Parade, storm | 1.91 | 5 | 3 | 391 |
+| Ocean Parade | 1.73 | 9 | 11 | 387 |
+| Halcyon Beach | 1.71 | 9 | 10 | 387 |
+| Flamingo Avenue, night | 1.59 | 7 | 9 | 387 |
+| Downtown | 1.53 | 9 | 10 | 390 |
+| Port Halcyon | 1.55 | 9 | 10 | 390 |
+| Lantern Bridge | 1.83 | 9 | 10 | 390 |
+| Lantern Key | 1.69 | 9 | 10 | 392 |
+| Ocean Parade, storm | 1.52 | 6 | 2 | 392 |
 
-Nothing else was running. Average over all places 1.95 ms, against 1.92 ms in 0.5.0: no clear difference. The old run shared the machine with other tests, so this is not a proof. Memory is about 22 MB higher; the likely reason is that models are now loaded at the start instead of during play. People now look for neighbours in a grid instead of comparing everybody with everybody; the gain at large crowds was not measured.
+Compared with 0.6.0 on the same machine in the same minutes, two runs each in turn, average over all places: 0.6.0 1.57 and 1.56 ms, 0.7.0 1.58 and 1.56 ms. **No difference**: the additions cost nothing measurable, and nothing became faster. The lower numbers than in the last report come from the machine.
 
 ## Drawing on the processor
-Exported Linux build 0.6.0, window 640x360, preset Very Low, Forward+, Vulkan through llvmpipe, 1 s per place, so only a few frames each. The window is smaller than in earlier reports: do not compare the times.
+Exported Linux build 0.7.0, window 640x360, preset Very Low, Forward+, Vulkan through llvmpipe, 1 s per place, so only a few frames each.
 
 | Place | Average ms | FPS | Draw calls | Primitives | Video MB |
 |---|---|---|---|---|---|
-| Ocean Parade | 233 | 4.3 | 684 | 493k | 282 |
-| Halcyon Beach | 114 | 8.8 | 201 | 283k | 280 |
-| Flamingo Avenue, night | 188 | 5.3 | 674 | 555k | 280 |
-| Downtown | 167 | 6.0 | 498 | 346k | 281 |
-| Port Halcyon | 84 | 11.8 | 208 | 243k | 282 |
-| Lantern Bridge | 100 | 10.0 | 243 | 295k | 281 |
-| Lantern Key | 180 | 5.6 | 182 | 221k | 284 |
-| Ocean Parade, storm | 180 | 5.6 | 482 | 491k | 283 |
+| Ocean Parade | 208 | 4.8 | 773 | 525k | 285 |
+| Halcyon Beach | 122 | 8.2 | 205 | 285k | 284 |
+| Flamingo Avenue, night | 179 | 5.6 | 657 | 549k | 283 |
+| Downtown | 153 | 6.5 | 472 | 351k | 285 |
+| Port Halcyon | 80 | 12.5 | 200 | 240k | 285 |
+| Lantern Bridge | 92 | 10.8 | 202 | 287k | 284 |
+| Lantern Key | 174 | 5.8 | 207 | 223k | 288 |
+| Ocean Parade, storm | 150 | 6.7 | 480 | 489k | 286 |
+
+On the Windows machine of GitHub, also without a graphics card, a 960x540 window ran at 1.3 to 4.5 FPS. That says nothing about a PC with one.
 
 Software drawing is very slow by nature. The useful columns are draw calls, primitives and memory.
 

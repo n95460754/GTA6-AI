@@ -1,6 +1,6 @@
 # Bug tracker
 Severity: **A** loses data or blocks play, **B** clearly wrong in normal play, **C** small.
-Fixed bugs were reproduced before the fix. The check named in the last column is in `game/tests/run_tests.gd`, groups `e` (to 19) and `h`, `i` (from 20), `k`, `l`, `m` (from 0.6.0).
+Fixed bugs were reproduced before the fix. The check named in the last column is in `game/tests/run_tests.gd`, groups `e` (to 19) and `h`, `i` (from 20), `k`, `l`, `m` (from 0.6.0), `n`, `o` (from 0.7.0).
 
 | # | Sev. | Problem | Where | Cause | Fix | Status, check |
 |---|---|---|---|---|---|---|
@@ -30,7 +30,18 @@ Fixed bugs were reproduced before the fix. The check named in the last column is
 | 24 | C | People jumping aside could enter a wall | `peds.gd` | no check ahead | a ray ahead while jumping | fixed, 80 people at 40 blocks |
 | 25 | B | Two photos within 0.6 s could finish two goals | `missions.gd` `_on_photo` | step not compared after the pause | compared | fixed, by reading |
 | 26 | B | Only one repeatable job per person could ever be offered | `missions.gd` `_offer` | the last one in the list won | the one done least often | fixed before release, "jobs take turns" |
-| 27 | C | "1 resource still in use at exit", seen once in a benchmark on an overloaded machine | probably the audio thread, see 11 | not reproduced: 0 cases in 11 runs made for it and in all test runs of 0.6.0 | none, nothing to prove a fix with | open |
+| 27 | C | "1 resource still in use at exit", seen once in a benchmark on an overloaded machine | probably `audio.gd` | not proved. The game waited a fixed 150 ms for the sound thread; on an overloaded machine that may be too short | it now waits until the sound thread has finished six more mixes, at most 1.5 s | hardened, check in group `o`. Not reproduced before (8 parallel starts under load) or after, so the cause stays a guess |
 | 28 | B | An ambulance waited for ever behind a parked van | `traffic.gd` | making room cancelled overtaking | the two manoeuvres exclude each other | fixed before release, "drives around a parked van" |
 | 29 | B | At closing time the sensor of a shop door kept it open for people standing on the pavement | `interiors.gd` | the doorstep counted as inside | the room starts behind the door | fixed before release, "locked at night", "nobody gets locked in" |
-| 30 | C | The Windows build stops inside the engine under Wine 9, even with `--version`, before any game code runs | Godot 4.8 with Wine 9.0 | unknown | none; a real Windows PC is needed | open, says nothing certain about Windows |
+| 30 | C | The Windows build stops inside the engine under Wine 9 | Godot 4.8 with Wine 9.0 | not the game: an empty Godot 4.8 project stops in the same way | none needed | closed. The same build runs on real Windows, see [TEST_RESULTS](TEST_RESULTS.md) |
+| 31 | A | On Windows with Direct3D 12 parts of the picture, or all of it, were white or black around 18:53 and 21:30 | `sky.gdshader` | the sky shader gave out invalid colours in the picture that fog and reflections read. Switching off one thing at a time showed that clouds, sun and fog were not to blame. Which line starts it was not found | the colour is limited at the end of the shader; also cleaned up: inputs of powers, and twelve `smoothstep` calls with swapped limits, which the shader language does not define | fixed, `picture.gd` on Windows: 98 % of the picture broken before, at most 0.1 % after |
+| 32 | B | A shop stood inside the third bay of Rex's Garage, with the point for using the garage in its wall | `city.gd` | two builders used the same ground | the shop moved to the empty plot south of it | fixed, "everything that can be used can be reached", "no building stands inside another" (whole city) |
+| 33 | B | People walked through posts, trees and the corners of shops | `peds.gd` | no look-out while walking | a ray ahead and a step aside | fixed, "walk around a post", soak test |
+| 34 | B | After a chat some people set off for the origin of the map, through everything | `peds.gd` | their target was never set again | everybody gets a target that fits the place | fixed, "everybody knows where to go" |
+| 35 | C | Two people who met head-on pushed against each other | `peds.gd` | both dodged to the same side | keep right | fixed, "walk around each other" |
+| 36 | C | People on Lantern Key walked through shop fronts | `key.gd` | shop doors were noted a few metres off | taken from the building itself | fixed, soak test, three seeds |
+| 37 | A | A boat washed up on the beach was gone after saving and loading | `harbour.gd` | only floating boats were saved | saved at the nearest free berth | fixed, "a stranded boat is saved" |
+| 38 | C | Streets were dry after loading in the rain | `game.gd` | wetness was saved but not read | read | fixed, "wet streets after loading" |
+| 39 | C | Doors and people could be used through a wall, and the nearest thing won even behind Kai's back | `player.gd` | only the distance counted | a ray, and what Kai faces counts more | fixed, "nothing through a wall", "uses what he faces" |
+| 40 | C | `memory_mb` was always 0 in the benchmark of exported games | `benchmark.gd` | release builds do not count memory | says -1 | fixed, by reading |
+| 41 | B | One press of the touch jump button could jump twice | `player.gd` | jump memory and climbing both used it | cleared when Kai climbs | fixed before release, "vaults over a thin fence" |

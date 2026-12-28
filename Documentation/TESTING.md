@@ -19,9 +19,15 @@ One set by hand: `godot --headless --fixed-fps 60 --path game res://tests/run_te
 | i | sprint, climbing, key changes, passenger seat, taxi rides, stop signs, shop visits | 46 passed, 0 failed |
 | j | taxi job, chapter three with both endings, saves on the way, replay | 43 passed, 0 failed |
 | k | picture scaling, preloading, animations made at run time, overtaking, ambulance | 14 passed, 0 failed |
-| l | car doors, instruments, wheels and tint, six buildings: doors, walls, hours, everything that can be done inside | 22 passed, 0 failed |
+| l | car doors, instruments, wheels and tint, eight buildings: doors, walls, hours, everything that can be done inside | 22 passed, 0 failed |
 | m | fishing, boat paint, traces of the decision, daily life, umbrellas, a save written by the real 0.5.0 | 37 passed, 0 failed |
+| n | saves in every condition, a save written by the real 0.6.0, every step of every mission (the ship arrival, a scene of its own, is in group d), forgiving jumps, climbing out of water, using things, people meeting | 27 passed, 0 failed |
+| o | brakes, damage, docking, water taxi, bakery, cinema, arcade rules, echo, no building inside another, sound at exit | 28 passed, 0 failed |
+| soak | the city alone at five places: jams, people in walls or walking on the spot, growing number of objects; seeds 1, 2 and 3 | 0 problems |
 | stress | cars thrown by physics, now with the bridge and island, seeds 1, 2 and 3 | 0 thrown |
+
+## Real Windows and macOS
+`.github/workflows/platforms.yml` exports the game, starts those files on Windows and macOS (`Scripts/try_export.sh`) and runs the suite there. `.github/workflows/picture.yml` draws the city at nine moments of the day on Windows and fails if more than 4 % of the picture is pure black or white. `godot --path game res://tests/picture.tscn -- why` repeats bug 31 with one part of the sky changed at a time.
 
 ## Screenshots
 `godot --path game res://tests/visual.tscn -- out=/tmp/shots shots=menu,cafe,night preset=2 scale=1.0 frames=14 lang=bg`
@@ -32,11 +38,5 @@ Reviewed by eye at 1280x720 on the Low and Medium presets, plus ultrawide 1720x7
 See [PERFORMANCE_REPORT](PERFORMANCE_REPORT.md).
 
 ## Builds
-| Platform | Exported | Started | Notes |
-|---|---|---|---|
-| Linux x86_64 | yes | yes, benchmark completed, exit code 0 | software Vulkan |
-| Windows x86_64 | yes | **no** | no Windows machine; under Wine 9.0 the engine stops before the game starts |
-| macOS universal | yes | **no** | no Mac available |
-| Android arm64 | yes | **no** | signature and alignment verified |
+What was started where is listed in [TEST_RESULTS](TEST_RESULTS.md).
 
-The results of the last full run are in [TEST_RESULTS](TEST_RESULTS.md).

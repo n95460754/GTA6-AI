@@ -4,11 +4,12 @@
 - [x] 3. Start-up and cinematic menu
 - [x] 4. Vertical slice: beach, shopping streets, downtown edge, homes, traffic, pedestrians, weather, four missions
 - [x] 4b. Audit, crouch, first person, indicators, automatic checks (0.3.0)
-- [ ] 5. Play on real hardware: GPU frame rate, Windows, macOS and an Android phone; fix what appears
+- [ ] 5. Play on real hardware: GPU frame rate and an Android phone; Windows and macOS were only tried on machines without a graphics card; fix what appears
 - [ ] 6. Quality pass: motion-captured animation, facial animation, denser street detail, more building types, building interiors
 - [x] 7. Story chapter 2 and more side activities
 - [x] 7b. Story chapter 3 with a decision, taxis, passengers (0.5.0)
 - [x] 7d. Walk-in buildings, car doors, instruments, fishing, visible story consequences, ambulance (0.6.0)
+- [x] 7e. Reliability: real Windows and macOS machines, soak and picture checks, two more rooms, water taxi (0.7.0)
 - [ ] 7c. Voice
 - [x] 8. New district: Port Halcyon
 - [x] 8b. Boats that can be driven, a bridge and the island Lantern Key (0.4.0)

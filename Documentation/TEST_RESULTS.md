@@ -1,4 +1,4 @@
-# Test results, version 0.6.0
+# Test results, version 0.7.0
 | Set | Run | Passed | Failed | Skipped |
 |---|---|---|---|---|
 | a menu, saves, movement | 25 | 25 | 0 | 0 |
@@ -12,18 +12,31 @@
 | i sprint, climbing, keys, taxis, passengers, shop visits | 46 | 46 | 0 | 0 |
 | j chapter three, taxi job, both endings, replay | 43 | 43 | 0 | 0 |
 | k scaling, preloading, movements, overtaking, ambulance | 14 | 14 | 0 | 0 |
-| l car doors, instruments, extras, six buildings | 22 | 22 | 0 | 0 |
+| l car doors, instruments, extras, eight buildings | 22 | 22 | 0 | 0 |
 | m fishing, boat paint, traces of the decision, daily life, a real 0.5.0 save | 37 | 37 | 0 | 0 |
-| **Total** | **372** | **372** | **0** | **0** |
+| n saves, every mission step, jumping, water, using things, people | 27 | 27 | 0 | 0 |
+| o brakes, damage, docking, water taxi, new rooms, arcade, echo, no building inside another | 28 | 28 | 0 | 0 |
+| **Total** | **427** | **427** | **0** | **0** |
 | stress, seeds 1 to 3 | 3 | 0 cars thrown | | |
+| soak, seeds 1 to 3 | 3 | 0 problems | | |
 
-All 299 checks of 0.5.0 are kept and pass. No check failed in the last full run.
+All 372 checks of 0.6.0 are kept and pass; one was changed, because there are now eight rooms instead of six.
 
-| Platform | Exported | Run |
+## Failures on the way
+| What failed | Reason | Now |
 |---|---|---|
-| Linux x86_64 | yes | yes, in a container without a GPU, exit code 0 |
-| Windows x86_64 | yes | **no**; under Wine 9.0 the engine crashes even with `--version`, before the game starts |
-| macOS universal | yes | **no** |
-| Android arm64 | yes | **no** |
+| "vaults over a thin fence" | bug 41, made and fixed in this version | passes |
+| "everything that can be used can be reached" | bug 32, since 0.1.0 | passes |
+| picture check on Windows | bug 31 | passes, nine moments of the day, at most 0.1 % broken |
 
-A script plays these checks, including all fifteen missions and both endings. **Manual playthrough: not done.** No person has played this version from start to finish.
+## Platforms
+| Platform | Exported | Exported game started | Test suite |
+|---|---|---|---|
+| Linux x86_64 | yes | yes, without a window and in a window drawn by the processor, exit code 0 | 427 passed |
+| Windows x86_64 | yes | yes, without a window and in a window (Direct3D 12, drawn by the processor), exit code 0 | 427 passed |
+| macOS universal | yes | a build made shortly before the release started without a window on Apple silicon, exit code 0 | not yet: GitHub had no free Mac |
+| Android arm64 | yes, signature and alignment verified | **no**, no phone | **no** |
+
+Windows and macOS mean the machines `windows-latest` and `macos-latest` of GitHub. They have no graphics card and no sound. This proves that the game starts, plays and quits there, not how fast or good it is on a PC or Mac at home.
+
+A script plays these checks, including all sixteen missions and both endings. **Manual playthrough: not done.** No person has played this version from start to finish.
