@@ -1,6 +1,6 @@
 extends Node
 ## Headless integration tests against the real game, no mocks.
-## godot --headless --fixed-fps 60 --path game res://tests/run_tests.tscn -- group=a|b|c|d|e|f|g|h|i|j|k|l|m|n|o|all
+## godot --headless --fixed-fps 60 --path game res://tests/run_tests.tscn -- group=a|b|c|d|e|f|g|h|i|j|k|l|m|n|o|p|all
 var passed := 0
 var failed := 0
 var main: Node
@@ -53,6 +53,7 @@ func _ready() -> void:
 		if g in ["m", "all"]: await _m()
 		if g in ["n", "all"]: await _n()
 		if g in ["o", "all"]: await _o()
+		if g in ["p", "all"]: await _p()
 	for s in Saves.SLOTS:
 		for x in ["", ".bak"]:
 			if had.get(s + x, false) == false and FileAccess.file_exists(Saves._path(s) + x): DirAccess.remove_absolute(Saves._path(s) + x)
@@ -1906,7 +1907,7 @@ func _l() -> void:
 	var I: Interiors = W.interiors
 	var kinds := I.rooms.map(func(r: Dictionary) -> String: return r.kind)
 	kinds.sort()
-	ok(kinds == ["arcade", "bakery", "clothes", "home", "hotel", "juice", "lobby", "warehouse"], "eight buildings can be entered", kinds)
+	ok(kinds == ["arcade", "bakery", "clinic", "clothes", "home", "hotel", "juice", "lobby", "motors", "office", "warehouse"], "eleven buildings can be entered", kinds)
 	Game.clock = 12.0
 	Game.lock_weather = true
 	bad = []
@@ -2240,7 +2241,7 @@ func _n() -> void:
 			await get_tree().process_frame
 			await get_tree().process_frame
 			if o.type == "arrival": continue          # plays a scene of its own, tested with the harbour
-			if o.type == "haul":
+			if o.type == "haul" or id == "test_drive":       # the lent car is not saved, so it is picked up again
 				if M.active != id or M.objective().type != "enter": bad.append([id, s, "van"])
 				continue
 			var said := M.hud_text()
@@ -2623,3 +2624,225 @@ func _o() -> void:
 	var t0 := Time.get_ticks_msec()
 	await Audio.settled()
 	ok(held == 0 and Time.get_ticks_msec() - t0 < 2000, "sounds are let go before the program ends", [held, Time.get_ticks_msec() - t0])
+
+# ------------------------------------------------ p: 0.8.0 shadows, settings file, clinic, showroom, harbour office, parcels, test drive, horn
+func _p() -> void:
+	await _game()
+	_empty_streets()
+	Game.clock = 12.0
+	Game.lock_weather = true
+	Game.set_weather("Clear", true)
+	var M: Missions = W.missions
+	var I: Interiors = W.interiors
+	# one joined shadow instead of one per material
+	var casts := func(n: Node) -> Array:          # [surfaces drawn into shadow maps, joined shadow meshes]
+		var o := [0, 0]
+		for g in n.find_children("*", "GeometryInstance3D", true, false):
+			if g.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF or not g is MeshInstance3D or g.mesh == null: continue
+			o[0] += g.mesh.get_surface_count()
+			if g.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY: o[1] += 1
+		return o
+	var who := Human.make("ped03")
+	add_child(who)
+	var hs: Array = casts.call(who)
+	who.queue_free()
+	var vis := Vehicle.visual("solano", Color.WHITE)
+	var vs: Array = casts.call(vis.root)
+	var seen := 0
+	for g in vis.root.find_children("*", "MeshInstance3D", true, false): if g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY: seen += g.mesh.get_surface_count()
+	vis.root.free()
+	ok(hs[1] == 1 and hs[0] <= 4, "a person casts one joined shadow", hs)
+	ok(vs[1] == 1 and vs[0] * 3 < seen, "a car casts a third of its surfaces at most", [vs, seen])
+	var k := City.block(0, 3)
+	var bm := k.build_shadow()
+	ok(bm.get_surface_count() <= 2 and k.solids.size() > 0, "a whole street block casts one or two", bm.get_surface_count())
+	# volume and other small settings do not rebuild the street furniture
+	var props := func() -> Array: return W.find_children("*", "MultiMeshInstance3D", true, false).map(func(n: Node) -> int: return n.get_instance_id())
+	var had: Array = props.call()
+	W.apply_quality()
+	ok(not had.is_empty() and props.call() == had, "changing a setting leaves the props alone", had.size())
+	# settings file: written safely, mended from its copy, and the one of 0.7.0 is understood
+	var keep := Settings.v.duplicate(true)
+	var disk := FileAccess.get_file_as_bytes(Settings.PATH) if FileAccess.file_exists(Settings.PATH) else PackedByteArray()
+	Settings.v.fov = 77.0
+	Settings.save_cfg()
+	Settings.v.fov = 79.0
+	Settings.save_cfg()
+	ok(not FileAccess.file_exists(Settings.PATH + ".tmp") and Settings._read_cfg(Settings.PATH + ".bak").get_value("settings", "fov") == 77.0, "settings keep a copy from before")
+	var f := FileAccess.open(Settings.PATH, FileAccess.WRITE)
+	f.store_string("")
+	f.close()
+	Settings.load_cfg()
+	ok(Settings.v.fov == 77.0 and FileAccess.file_exists(Settings.PATH + ".old"), "an interrupted settings file is mended from the copy", Settings.v.fov)
+	DirAccess.copy_absolute("res://tests/data/settings_0_7_0.txt", Settings.PATH)
+	Settings.load_cfg()
+	ok(Settings.v.fov == 81.0 and Settings.v.traffic == 0.5 and Settings.v.touch_alpha > 0.5, "settings of 0.7.0 are kept", [Settings.v.fov, Settings.v.traffic])
+	Settings.v = keep
+	for x in ["", ".bak", ".old"]: if FileAccess.file_exists(Settings.PATH + x): DirAccess.remove_absolute(Settings.PATH + x)
+	if disk.size() > 0:
+		f = FileAccess.open(Settings.PATH, FileAccess.WRITE)
+		f.store_buffer(disk)
+		f.close()
+	# master volume cannot overload the output
+	var lim := false
+	for q in AudioServer.get_bus_effect_count(0): if AudioServer.get_bus_effect(0, q) is AudioEffectHardLimiter and AudioServer.is_bus_effect_enabled(0, q): lim = AudioServer.get_bus_effect(0, q).ceiling_db <= -0.5
+	ok(lim, "a limiter sits on the master bus")
+	# leaving the app on a phone opens the pause menu
+	main._notification(NOTIFICATION_APPLICATION_PAUSED)
+	ok(get_tree().paused and is_instance_valid(main.hud.overlay), "leaving the app pauses the game")
+	main.hud.close()
+	ok(not get_tree().paused, "and it goes on afterwards")
+	# new rooms
+	Game.done = {"first_light": 1}
+	M.begin()
+	var use := func(kind: String, n: int) -> bool:
+		var r := I.find(kind)
+		var at: Vector3 = r.xf * (r.acts[n][1] as Vector3) + Vector3.UP * 0.1
+		W.stream_all_near(at)
+		P.teleport(at)
+		await secs(0.4)
+		var there: bool = P.current_interact.get("label", "") == r.acts[n][0]
+		if there: P.do_interact()
+		await secs(0.2)
+		return there
+	Game.money = 100
+	Game.energy = 30.0
+	ok(await use.call("clinic", 0) and Game.energy > 99.0 and Game.money == 75 and Game.fit(), "the doctor helps", [Game.energy, Game.money])
+	ok(await use.call("clinic", 0) and Game.money == 75, "and does not charge a healthy person", Game.money)
+	Game.energy = 90.0
+	ok(await use.call("clinic", 1) and Game.money == 115 and absf(Game.energy - 50.0) < 1.0, "giving blood is paid and costs energy", [Game.money, Game.energy])
+	Game.energy = 90.0
+	ok(await use.call("clinic", 1) and Game.money == 115, "but not twice in three days", Game.money)
+	var health: Dictionary = JSON.parse_string(JSON.stringify(Game.to_dict()))
+	Game.stats = health.stats
+	ok(Game.fit(), "the check-up is remembered in a save")
+	Game.day += 2
+	ok(not Game.fit(), "and wears off")
+	ok(await use.call("office", 0) and Game.forecast()[0] == Game.weather, "the weather board is readable")
+	Game.lock_weather = false
+	Game._wx_timer = 200.0
+	Game._next = ""
+	var fc := Game.forecast()
+	Game._wx_timer = 0.0
+	await get_tree().process_frame
+	await get_tree().process_frame
+	ok(Game.weather == fc[0], "and what it says comes true", [fc, Game.weather])
+	Game.lock_weather = true
+	Game.set_weather("Clear", true)
+	Game.money = 5000
+	ok(await use.call("motors", 0) and main.hud.overlay != null, "the showroom opens its list")
+	var click := func(t: String) -> bool:
+		for b: Button in main.hud.overlay.find_children("*", "Button", true, false):
+			if b.text.begins_with(t) and not b.disabled:
+				b.pressed.emit()
+				return true
+		return false
+	main.hud._tone = 3
+	ok(click.call("Mesa Trail") and Game.money == 2400 and "mesa" in Game.owned, "a car is bought in the colour chosen", [Game.money, Game.owned])
+	ok(absf(Game.car_colors.mesa[2] - Vehicle.PAINTS[3].b) < 0.001 and is_instance_valid(W.traffic.owned_car) and W.traffic.owned_car.id == "mesa", "and waits outside")
+	ok(not click.call("Mesa Trail") and not click.call("Vireo GT") or Game.money == 2400, "nothing is sold twice or on credit", Game.money)
+	main.hud.close()
+	await secs(0.3)
+	ok(I.find("motors").cars.size() == 2 and I.get_children().any(func(n: Node) -> bool: return n is Node3D and n.visible and not n.find_children("Body", "", true, false).is_empty()), "real cars stand on the turntables")
+	# parcels: any order, every address reachable, paid at the end
+	var cash: int = Game.money
+	Game.done.parcel_run = 0
+	P.teleport(Missions.v3(Missions.DATA.parcel_run.pos) + Vector3(1.5, 0.1, 0))
+	await secs(0.3)
+	ok(String(P.current_interact.get("label", "")).begins_with("Parcel Run"), "the harbour office hands out parcels", P.current_interact.get("label", ""))
+	P.do_interact()
+	await secs(0.2)
+	ok(M.active == "parcel_run" and M.stops().size() == 5 and M.state.left_t > 120.0, "five addresses and enough time", M.state)
+	var spread := true
+	for a in M.stops(): for b in M.stops(): if a != b and a.distance_to(b) < 80.0: spread = false
+	ok(spread, "far enough apart")
+	var drop := func(q: int) -> bool:
+		var at: Vector3 = M.stops()[q]
+		var left := M.stops().size()
+		W.stream_all_near(at)
+		P.teleport(at + Vector3.UP * 0.1)
+		await secs(0.3)
+		if P.current_interact.get("label", "") == "Hand over the parcel": P.do_interact()
+		await get_tree().process_frame
+		return M.active == "" or M.stops().size() == left - 1
+	ok(await drop.call(3), "the fourth address first is fine")
+	var half: Dictionary = JSON.parse_string(JSON.stringify(M.to_dict()))
+	M.stop()
+	M.begin(half)
+	await secs(0.2)
+	ok(M.stops().size() == 4 and int(M.state.count) == 5, "a save keeps the parcels that are left", M.hud_text())
+	var all_ok := true
+	for q in 4: all_ok = await drop.call(0) and all_ok
+	ok(all_ok and M.active == "" and int(Game.stats.parcels) == 5 and Game.money >= cash + 150, "the last parcel pays", [M.active, Game.stats.get("parcels", 0), Game.money - cash])
+	M.start("parcel_run")
+	M.state.left_t = 0.01
+	await secs(0.2)
+	ok(M.active == "" and not W.interact.any(func(i: Dictionary) -> bool: return i.label == "Hand over the parcel"), "too late: the job ends and leaves nothing behind")
+	# test drive: only the lent car counts, a full lap gives a medal
+	P.teleport(Vector3(-113.0, 0.2, -170.0))
+	W.stream_all_near(P.global_position)
+	M.start("test_drive")
+	await secs(0.5)
+	var lent: Vehicle = M._van
+	ok(is_instance_valid(lent) and lent.id == "vireo" and lent.global_basis.y.y > 0.95, "the Vireo waits at the kerb")
+	P.enter_vehicle(lent, true)
+	await secs(0.2)
+	ok(M.objective().type == "race", "and the lap begins")
+	P.exit_vehicle(true)
+	await secs(0.2)
+	P.teleport(Vector3(-110, 0.2, -100))
+	await secs(0.2)
+	ok(int(M.state.i) == 0 and M.target.distance_to(lent.global_position) < 1.0, "checkpoints on foot do not count", M.state)
+	P.enter_vehicle(lent, true)
+	for q in Missions.DATA.test_drive.objectives[1].points:
+		if M.active == "": break
+		lent.global_position = Vector3(q[0], 0.5, q[1])
+		lent.linear_velocity = Vector3.ZERO
+		lent.reset_physics_interpolation()
+		await secs(0.15)
+	ok(M.active == "" and Game.done.has("test_drive") and Game.stats.has("best_trial"), "a lap through every checkpoint", [M.active, M.state])
+	P.exit_vehicle(true)
+	ok(lent.locked, "afterwards the showroom has its car back")
+	# the lap follows real roads
+	var off := []
+	for q in Missions.DATA.test_drive.objectives[1].points:
+		var n := Route.pieces(Vector3(q[0], 0, q[1]))
+		if n.is_empty() or n[0][3] > 9.0: off.append(q)
+	ok(off.is_empty(), "every checkpoint lies on a road", off)
+	# horn
+	W.peds.max_override = 6
+	P.teleport(Vector3(-103.5, 0.2, 60), 0.0)
+	W.stream_all_near(P.global_position)
+	await until(func() -> bool: return W.peds.list.size() >= 1, 6.0)
+	if W.peds.list.is_empty(): ok(false, "somebody is in the street")
+	else:
+		var ped: Peds.Ped = W.peds.list[0]
+		ped.state = "cross"
+		ped.target = ped.global_position + Vector3(0, 0, 8)
+		ped.hurry = 0.0
+		W.peds.honked = ped.global_position + Vector3(4, 0, 0)
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		ok(ped.hurry > 2.0 and W.peds.honked == Vector3.INF, "people on the road hurry when a car sounds its horn", ped.hurry)
+	_empty_streets()
+	# touch: driving has its own places for the buttons, and they come back
+	var T: Control = main.hud.find_children("*", "", true, false).filter(func(n: Node) -> bool: return n.get_script() and n.get_script().resource_path.ends_with("touch.gd")).front()
+	if T:
+		T.edit(true)
+		var walk: Array = T.DEF.keys().filter(T.shown)
+		T.in_car = not T.in_car
+		var drive: Array = T.DEF.keys().filter(T.shown)
+		T.edit(false)
+		ok(walk != drive and "gas" in drive + walk, "buttons for walking and driving are arranged separately", [walk.size(), drive.size()])
+	# a save written by the real 0.7.0 build, in the middle of a race
+	DirAccess.make_dir_recursive_absolute(Saves.dir)
+	DirAccess.copy_absolute("res://tests/data/save_0_7_0.json", Saves._path("slot2"))
+	await Game.start(Saves.read("slot2"))
+	P = main.player
+	M = W.missions
+	await secs(0.3)
+	var own: Vehicle = W.traffic.owned_car
+	ok(Game.money == 4567 and Game.day == 6 and Game.done.size() == 10 and Game.choices.high_water == "press" and int(Game.stats.fish) == 7, "a 0.7.0 save loads with money, missions, decision and fish", [Game.money, Game.day, Game.done.size()])
+	ok(is_instance_valid(own) and own.id == "mesa" and own.rim == 3 and own.tint == 1, "with the car and its extras", [own.id, own.rim, own.tint] if is_instance_valid(own) else "none")
+	ok(M.active == "checkpoint_coast" and int(M.state.i) == 4, "at the same checkpoint", M.state)
+	ok(Game.weather == "Overcast", "under the same sky")
