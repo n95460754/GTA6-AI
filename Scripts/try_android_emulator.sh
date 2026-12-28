@@ -14,6 +14,9 @@ save() { adb shell run-as "$app" cat "files/saves/autosave.json" 2>/dev/null; }
 pos() { save | python3 -I -c 'import json,sys
 try: print(*json.loads(json.load(sys.stdin)["body"])["pos"])
 except Exception as e: print("none")'; }
+# The emulator draws only a few pictures a second, so a finger stays down for a moment and a missed press is repeated.
+press() { adb shell input touchscreen swipe "$1" "$2" "$1" "$2" 600; }
+press_until() { local n; for n in 1 2 3 4; do press "$1" "$2"; wait_for "$3" 100 && return 0; done; return 1; }
 alive() { [ -n "$(adb shell pidof "$app")" ]; }
 
 adb logcat -c; adb logcat -G 8M
@@ -26,10 +29,9 @@ start
 if ! wait_for "READY after" 900; then
   echo "FAIL reaches the main menu"; shot 1_menu; adb logcat -d >"$out/logcat.txt"; log | tail -60; exit 1
 fi
-echo "PASS reaches the main menu"; sleep 5; shot 1_menu
-say "new game"; adb shell input tap 225 289
-sleep 25; adb shell input tap 640 200                      # skips the opening flight
-check "a new game starts" 'wait_for PLAYING 300'; sleep 15; shot 2_play
+echo "PASS reaches the main menu"; sleep 25; shot 1_menu
+say "new game"
+check "a new game starts" 'press_until 225 289 PLAYING'; sleep 15; shot 2_play
 say "leave with Home: the game must save and pause"
 adb shell input keyevent KEYCODE_HOME; sleep 12
 before="$(pos)"; echo "   saved position: $before"
@@ -46,9 +48,8 @@ start; sleep 12
 say "the system ends the game in the background"
 adb shell input keyevent KEYCODE_HOME; sleep 8; adb shell am kill "$app"; sleep 2; adb shell am force-stop "$app"
 adb logcat -c; start
-check "starts again" 'wait_for "READY after" 600'; sleep 5; shot 6_menu_again
-adb shell input tap 225 243                                  # Continue
-check "Continue loads the save" 'wait_for PLAYING 300'; sleep 12; shot 7_continued
+check "starts again" 'wait_for "READY after" 600'; sleep 25; shot 6_menu_again
+check "Continue loads the save" 'press_until 225 243 PLAYING'; sleep 12; shot 7_continued
 check "no script errors" '! log | grep -E "SCRIPT ERROR|FATAL EXCEPTION|signal 11"'
 say "memory"; adb shell dumpsys meminfo "$app" | grep -E "TOTAL PSS|TOTAL:|Graphics:|Native Heap:" | head -5
 log | grep -vE "^-+ beginning" >"$out/logcat.txt"; head -40 "$out/logcat.txt"
