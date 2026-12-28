@@ -1,5 +1,5 @@
 extends Node
-## Built-in performance report: `ProjectVICE -- --benchmark [secs=8] [places=0,3] [shots=<folder for pictures>]`.
+## Built-in performance report: `ProjectVICE -- --benchmark [secs=8] [places=0,3] [preset=0 to 5] [shots=<folder for pictures>]`.
 ## Visits fixed places, measures real frame times and writes user://benchmark.json.
 const PLACES := [
 	["Ocean Parade", Vector3(3, 0.2, 24), 1.571, 17.2, "Clear"],
@@ -18,8 +18,10 @@ func _pipelines() -> int: return RenderingServer.get_rendering_info(RenderingSer
 func _ready() -> void:
 	var secs := 8.0
 	var shots := ""
+	var level := -1
 	var chosen := range(PLACES.size())
 	for a in OS.get_cmdline_user_args():
+		if a.begins_with("preset="): level = clampi(int(a.get_slice("=", 1)), 0, 5)
 		if a.begins_with("places="): chosen = Array(a.get_slice("=", 1).split(",")).map(func(x: String) -> int: return clampi(int(x), 0, PLACES.size() - 1))
 		if a.begins_with("secs="): secs = maxf(1.0, float(a.get_slice("=", 1)))
 		if a.begins_with("shots=") and DisplayServer.get_name() != "headless": shots = a.trim_prefix("shots=")
@@ -27,6 +29,10 @@ func _ready() -> void:
 	while not main.ready_for_input: await get_tree().process_frame
 	var ready_ms := Time.get_ticks_msec()
 	Game.testing = true          # never touches the player's saves
+	if level >= 0:               # for this run only, the player's own choice stays in the file
+		for k in Settings.TABLE: Settings.v[k] = Settings.TABLE[k][level]
+		Settings.v.preset = level
+		Settings.changed.emit()
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
 	await main.enter_game({})

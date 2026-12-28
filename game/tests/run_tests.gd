@@ -701,7 +701,10 @@ func _e() -> void:
 	await secs(0.1)
 	ok(not P.crouched and P.velocity.y > 0.0, "jump stands up and leaves the ground")
 	await secs(1.0)
-	# views
+	# views, with shadows as every preset but the lowest has them
+	var no_shadows: int = Settings.v.shadows
+	Settings.v.shadows = 1
+	Settings.changed.emit()
 	P.cam_mode = 0
 	for q in 2: await _key("camera")
 	for q in 4: await get_tree().process_frame
@@ -710,6 +713,8 @@ func _e() -> void:
 	P.cam_mode = 0
 	for q in 4: await get_tree().process_frame
 	ok(P.human.body.visible and P.human.shade.visible, "body returns in third person")
+	Settings.v.shadows = no_shadows
+	Settings.changed.emit()
 	# press once to run
 	Settings.v.toggle_run = 1
 	P.touch_move = Vector2(0, -1)
@@ -2661,6 +2666,17 @@ func _p() -> void:
 	var had: Array = props.call()
 	W.apply_quality()
 	ok(not had.is_empty() and props.call() == had, "changing a setting leaves the props alone", had.size())
+	# and every option that belongs to the picture reaches it, also when the viewing distance stays the same
+	var vp := get_viewport()
+	var before_v := Settings.v.duplicate(true)
+	var reached := []
+	for try in [[0.5, 0, 0, 0], [0.8, 1, 2, 2]]:
+		Settings.v.scale = try[0]; Settings.v.aa = try[1]; Settings.v.textures = try[2]; Settings.v.shadows = try[3]
+		Settings.changed.emit()
+		reached.append([snappedf(vp.scaling_3d_scale, 0.01), vp.screen_space_aa, vp.texture_mipmap_bias, vp.mesh_lod_threshold])
+	Settings.v = before_v
+	Settings.changed.emit()
+	ok(reached[0][0] == 0.5 and reached[1][0] == 0.8 and range(1, 4).all(func(q: int) -> bool: return reached[0][q] != reached[1][q]), "resolution, smoothing, textures and detail reach the picture", reached)
 	# settings file: written safely, mended from its copy, and the one of 0.7.0 is understood
 	var keep := Settings.v.duplicate(true)
 	var disk := FileAccess.get_file_as_bytes(Settings.PATH) if FileAccess.file_exists(Settings.PATH) else PackedByteArray()

@@ -5,7 +5,7 @@ extends RefCounted
 ## Surfaces with holes (hair, leaves) keep their material, transparent ones cast nothing, as before.
 ## The joined mesh is a second copy in memory and people's copies are bent by their skeletons too, so it is kept small:
 ## points in the same place are one point, and only a few versions for greater distances are kept.
-const STEPS := [0.0, 0.03, 0.1, 0.4]     ## metres by which a version may differ from the full model
+const STEPS := [0.0, 0.02, 0.05, 0.12, 0.3, 0.8, 2.0]     ## metres by which a version may differ from the full model
 const CLOSE := 0.006                      ## a shadow map does not show less than this
 static var _solid: StandardMaterial3D
 static var _one: StandardMaterial3D

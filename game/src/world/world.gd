@@ -467,11 +467,11 @@ func apply_quality() -> void:
 	sun.directional_shadow_max_distance = [0.0, 60.0, 110.0, 180.0, 260.0][clampi(int(s.shadows), 0, 4)]
 	sky_mat.set_shader_parameter("cloud_quality", float(s.clouds))
 	rain.amount_ratio = 1.0 if s.post > 0 else 0.4
-	if is_equal_approx(_view, s.view): return      # nothing below depends on the other settings
+	Settings.apply_viewport(get_viewport())
+	if is_equal_approx(_view, s.view): return      # the street furniture does not depend on the other settings
 	_view = s.view
 	for c in chunks:
 		if c.node: c.node.queue_free(); c.node = null
-	Settings.apply_viewport(get_viewport())
 
 func _update_sky(dt: float) -> void:
 	var t: float = Game.clock
