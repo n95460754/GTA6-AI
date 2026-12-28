@@ -197,12 +197,12 @@ func _physics_process(dt: float) -> void:
 	if Settings.v.toggle_run and iv.length() < 0.1: touch_run = false
 	var running: bool = ((Input.is_action_pressed("run") and not Settings.v.toggle_run) or touch_run or Input.is_action_pressed("sprint") or touch_sprint) and not photo_mode
 	if running and iv.length() > 0.3 and crouched and not set_crouch(false): running = false
-	if running and iv.length() > 0.3: Game.energy = maxf(Game.TIRED, Game.energy - dt * 0.55)
+	if running and iv.length() > 0.3: Game.energy = maxf(Game.TIRED, Game.energy - dt * (0.27 if Game.fit() else 0.55))
 	var sprinting := running and iv.length() > 0.7 and not swimming and not winded and stamina > 0.0 and (Input.is_action_pressed("sprint") or touch_sprint) and depth < 0.4
 	stamina = clampf(stamina + (-dt * 12.5 if sprinting else dt * (14.0 if iv.length() < 0.1 else 8.0)), 0.0, 100.0)
 	if stamina <= 0.0: winded = true
 	elif stamina > 50.0: winded = false
-	if sprinting: Game.energy = maxf(Game.TIRED, Game.energy - dt * 0.5)
+	if sprinting: Game.energy = maxf(Game.TIRED, Game.energy - dt * (0.25 if Game.fit() else 0.5))
 	var speed := ((SPRINT if sprinting else RUN) * lerpf(0.72, 1.0, smoothstep(Game.TIRED, 45.0, Game.energy)) if running else (SNEAK if crouched else WALK)) * (1.0 if iv.length() > 0.7 else maxf(0.45, iv.length()))
 	var pressed := not frozen and not photo_mode and (Input.is_action_just_pressed("jump") or _touch_jump)
 	if swimming:
@@ -352,7 +352,7 @@ func _animate(hv: float, dt: float) -> void:
 ## What Kai walks on, for the sound of the steps.
 func surface() -> String:
 	var r: Dictionary = Game.world.interiors.here
-	if not r.is_empty(): return "wood" if r.kind in ["home", "clothes", "bakery"] else "step"
+	if not r.is_empty(): return "wood" if r.kind in ["home", "clothes", "bakery", "office"] else "step"
 	var p := global_position
 	if Key.is_sand(p): return "sand"
 	if Key.on_dock(p) or (p.x > 9.0 and p.x < 330.0 and absf(p.z - City.PIER_Z) < 4.2): return "wood"

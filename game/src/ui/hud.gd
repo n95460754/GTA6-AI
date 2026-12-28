@@ -476,7 +476,8 @@ func _progress(v: Control) -> void:
 	var best: float = Game.stats.get("race_best", 0.0)
 	var quay: float = Game.stats.get("best_quay", 0.0)
 	var bay: float = Game.stats.get("best_bay", 0.0)
-	for q in [[tr("Postcards"), "%d / %d" % [Game.postcards.size(), World.POSTCARDS.size()]], [tr("Photos"), str(Game.photos)], [tr("On foot"), "%.1f km" % (Game.stats.walked / 1000.0)], [tr("Driven"), "%.1f km" % (Game.stats.driven / 1000.0)], [tr("At sea"), "%.1f km" % (float(Game.stats.get("sailed", 0.0)) / 1000.0)], [tr("Fish caught"), str(int(Game.stats.get("fish", 0)))], [tr("Biggest fish"), "%.1f kg" % float(Game.stats.get("fish_best", 0.0))], [tr("Best race time"), Missions.clock(best) if best > 0.0 else "–"], [tr("Best quay sprint"), Missions.clock(quay) if quay > 0.0 else "–"], [tr("Best bay slalom"), Missions.clock(bay) if bay > 0.0 else "–"]]:
+	var trial: float = Game.stats.get("best_trial", 0.0)
+	for q in [[tr("Postcards"), "%d / %d" % [Game.postcards.size(), World.POSTCARDS.size()]], [tr("Photos"), str(Game.photos)], [tr("On foot"), "%.1f km" % (Game.stats.walked / 1000.0)], [tr("Driven"), "%.1f km" % (Game.stats.driven / 1000.0)], [tr("At sea"), "%.1f km" % (float(Game.stats.get("sailed", 0.0)) / 1000.0)], [tr("Fish caught"), str(int(Game.stats.get("fish", 0)))], [tr("Biggest fish"), "%.1f kg" % float(Game.stats.get("fish_best", 0.0))], [tr("Best race time"), Missions.clock(best) if best > 0.0 else "–"], [tr("Best quay sprint"), Missions.clock(quay) if quay > 0.0 else "–"], [tr("Best bay slalom"), Missions.clock(bay) if bay > 0.0 else "–"], [tr("Best test drive"), Missions.clock(trial) if trial > 0.0 else "–"], [tr("Parcels delivered"), str(int(Game.stats.get("parcels", 0)))]]:
 		v.add_child(UI.label("%s:  %s" % q, 15, UI.MUTE))
 
 static func slot_text(s: String, d: Dictionary) -> String:
@@ -612,9 +613,40 @@ func open_shop(kind: String) -> void:
 	p.add_child(v)
 	_shop(v, kind)
 
+var _tone := 2                   ## paint picked in the showroom
+func _motors(v: Control, list: Control) -> void:
+	list.add_child(UI.label(tr("Pick a colour first"), 15, UI.MUTE))
+	var g := GridContainer.new()
+	g.columns = 5
+	for q in Vehicle.PAINTS.size():
+		var b := UI.button("✓" if q == _tone else "", func() -> void:
+			_tone = q
+			_shop(v, "motors"))
+		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.custom_minimum_size = Vector2(66, 40)
+		b.add_theme_stylebox_override("normal", UI.box((Vehicle.PAINTS[q] as Color).linear_to_srgb(), 5))
+		b.add_theme_stylebox_override("hover", UI.box((Vehicle.PAINTS[q] as Color).linear_to_srgb().lightened(0.15), 5))
+		g.add_child(b)
+	list.add_child(g)
+	for o in [["mesa", "All-wheel drive, soft springs. At home on sand."], ["vireo", "Rear-wheel drive and a V8. Fast, and not forgiving."], ["porter", "A van with room for everything."]]:
+		var s: Dictionary = Vehicle.SPECS[o[0]]
+		var have: bool = o[0] in Game.owned
+		var b := UI.button("%s   %s\n%s" % [s.name, tr("Yours already") if have else "$%d" % s.price, tr(o[1])], func() -> void:
+			if not Game.pay(-s.price): return
+			Game.owned.append(o[0])
+			var c: Color = Vehicle.PAINTS[_tone]
+			Game.car_colors[o[0]] = [c.r, c.g, c.b]
+			Game.world.traffic.deliver_owned(o[0], Game.player.global_position)
+			Audio.ui("cash", -8)
+			Game.toast.emit("Your car is parked nearby")
+			_shop(v, "motors"))
+		b.disabled = have
+		list.add_child(b)
+	list.add_child(UI.label(tr("Ask at the desk for a test drive."), 15, UI.MUTE))
+
 func _shop(v: Control, kind: String) -> void:
 	UI.clear(v)
-	v.add_child(UI.label({"clothes": "Threadline", "wardrobe": tr("Wardrobe")}.get(kind, tr("Rex's Garage")), 32, UI.SAND, "Oswald_500"))
+	v.add_child(UI.label({"clothes": "Threadline", "wardrobe": tr("Wardrobe"), "motors": "Coastline Motors"}.get(kind, tr("Rex's Garage")), 32, UI.SAND, "Oswald_500"))
 	v.add_child(UI.label("$%d" % Game.money, 20, UI.SUN, "Inter_700"))
 	var list := UI.vbox(6)
 	if kind in ["clothes", "wardrobe"]:
@@ -628,6 +660,7 @@ func _shop(v: Control, kind: String) -> void:
 				Game.player.set_outfit(o[0])
 				_shop(v, kind))
 			list.add_child(b)
+	elif kind == "motors": _motors(v, list)
 	else:
 		var car: Vehicle = Game.player.vehicle if Game.player.vehicle else Game.world.traffic.owned_car
 		if is_instance_valid(car) and car.global_position.distance_to(City.GARAGE) < 60.0:

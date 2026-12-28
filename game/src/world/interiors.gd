@@ -1,13 +1,13 @@
 class_name Interiors
 extends Node3D
 ## Buildings people can walk into: shop, juice bar, hotel lobby, tower lobby with a viewing deck, warehouse,
-## the arcade of the Moonlight Cinema, the Lantern Bakery and Kai's home.
+## the arcade of the Moonlight Cinema, the Lantern Bakery, a clinic, a car showroom, the harbour office and Kai's home.
 ## The static half cuts the rooms into the city while it is generated (worker thread, see City and Port).
 ## The other half runs them: sliding doors, lamps, staff, visitors and what can be done inside.
 const T := 0.3                 ## wall thickness
 const WARM := Color(1.0, 0.86, 0.68)
-const HOURS := {"clothes": [9.0, 22.0], "juice": [7.0, 23.0], "hotel": [0.0, 24.0], "lobby": [7.0, 23.0], "warehouse": [0.0, 24.0], "home": [0.0, 24.0], "arcade": [10.0, 24.0], "bakery": [6.0, 20.0]}
-const WALLS := {"arcade": Color(0.30, 0.20, 0.42), "bakery": Color(0.96, 0.84, 0.66)}
+const HOURS := {"clothes": [9.0, 22.0], "juice": [7.0, 23.0], "hotel": [0.0, 24.0], "lobby": [7.0, 23.0], "warehouse": [0.0, 24.0], "home": [0.0, 24.0], "arcade": [10.0, 24.0], "bakery": [6.0, 20.0], "clinic": [0.0, 24.0], "motors": [8.0, 21.0], "office": [6.0, 22.0]}
+const WALLS := {"arcade": Color(0.30, 0.20, 0.42), "bakery": Color(0.96, 0.84, 0.66), "clinic": Color(0.86, 0.94, 0.93), "motors": Color(0.84, 0.85, 0.87), "office": Color(0.90, 0.88, 0.80)}
 var here := {}                 ## the room the player stands in
 var rooms: Array = []
 
@@ -402,6 +402,143 @@ static func _fit_bakery(k: MeshKit, o: Dictionary, a: float, b: float) -> void:
 	o.spots = [Vector3(o.door, 0, b - 2.0), Vector3(o.door, 0, 0.6), Vector3(0.4, 0, -b + 4.3), Vector3(-2.0, 0, -b + 4.3)]
 	o.acts = [["Buy a warm lantern bun ($6)", Vector3(-0.6, 0, -b + 3.8), 2.4]]
 
+## Halcyon Clinic: reception and waiting room in front, two treatment bays behind curtains at the back.
+static func _fit_clinic(k: MeshKit, o: Dictionary, a: float, b: float) -> void:
+	var h: float = o.h
+	var teal := Color(0.10, 0.46, 0.46)
+	k.wall("in_tiles", Vector3(-a, 0.024, b), Vector3.RIGHT, Vector3.FORWARD, a * 2, b * 2, Color(0.88, 0.95, 0.95))
+	k.box("paint", Vector3(0, 0.026, 1.2), Vector3(a * 2, 0.006, 0.18), teal, true)       # line on the floor to the reception
+	thing(k, "in_wall", Vector3(-4.2, 0.54, -0.6), Vector3(5.4, 1.08, 0.8), Color(0.93, 0.96, 0.96))
+	k.box("paint", Vector3(-4.2, 1.10, -0.6), Vector3(5.52, 0.05, 0.92), teal, true)
+	thing(k, "metal_dark", Vector3(-5.4, 1.32, -0.6), Vector3(0.5, 0.34, 0.06), Color(0.08, 0.08, 0.09), false)
+	k.box("neon", Vector3(-5.4, 1.32, -0.64), Vector3(0.44, 0.28, 0.01), Color(0.45, 0.8, 0.9) * 0.4, true)
+	thing(k, "in_wall", Vector3(-4.2, h / 2, -2.6), Vector3(a * 2 - 11.0, h, 0.14), Color(0.86, 0.94, 0.93))       # behind the desk
+	k.box("neon", Vector3(-6.6, 2.55, -2.5), Vector3(0.78, 0.24, 0.05), Color(0.2, 0.85, 0.75) * 0.8, true)
+	k.box("neon", Vector3(-6.6, 2.55, -2.5), Vector3(0.24, 0.78, 0.05), Color(0.2, 0.85, 0.75) * 0.8, true)
+	k.sign_at("Halcyon Clinic", Vector3(-3.7, 2.55, -2.5), 0.0, 0.46, Color(0.55, 0.95, 0.88))
+	for q in 8:                         # waiting room: linked chairs, back to back
+		var p := Vector3(4.4 + (q % 4) * 0.72, 0, 3.6 + (0.42 if q > 3 else -0.42))
+		var s := 1.0 if q > 3 else -1.0
+		k.box("fabric", p + Vector3.UP * 0.46, Vector3(0.62, 0.08, 0.56), teal * 1.1, true)
+		k.box("fabric", p + Vector3(0, 0.76, -s * 0.30), Vector3(0.62, 0.52, 0.07), teal, true)
+		if q % 4 in [0, 3]: k.box("in_steel", p + Vector3.UP * 0.21, Vector3(0.05, 0.42, 0.5), Color(0.7, 0.7, 0.72))
+	k.solid(Vector3(5.48, 0.5, 3.6), Vector3(2.9, 1.0, 1.5))
+	thing(k, "in_steel", Vector3(a - 0.4, 0.6, 1.2), Vector3(0.4, 1.2, 0.4), Color(0.85, 0.87, 0.88))              # water cooler
+	k.box("glass_rail", Vector3(a - 0.4, 1.45, 1.2), Vector3(0.3, 0.46, 0.3), Color(0.5, 0.8, 1.0))
+	for q in 2:                         # treatment bays
+		var x := 2.2 + q * 4.4
+		thing(k, "in_steel", Vector3(x, 0.32, -b + 1.5), Vector3(0.9, 0.1, 2.0), Color(0.72, 0.74, 0.76))
+		for s in [-1.0, 1.0]: for t in [-0.85, 0.85]: k.box("in_steel", Vector3(x + s * 0.38, 0.16, -b + 1.5 + t), Vector3(0.05, 0.32, 0.05), Color(0.6, 0.6, 0.62))
+		k.box("fabric", Vector3(x, 0.52, -b + 1.5), Vector3(0.86, 0.26, 1.96), Color(0.94, 0.95, 0.96), true)
+		k.box("fabric", Vector3(x, 0.72, -b + 0.8), Vector3(0.6, 0.12, 0.4), Color(0.98, 0.98, 0.98), true)
+		k.box("fabric", Vector3(x, 0.665, -b + 1.95), Vector3(0.9, 0.05, 1.05), teal * 1.2, true)
+		k.solid(Vector3(x, 0.4, -b + 1.5), Vector3(0.95, 0.8, 2.05))
+		k.box("in_steel", Vector3(x + 1.0, 0.85, -b + 0.6), Vector3(0.04, 1.7, 0.04), Color(0.75, 0.75, 0.77))       # drip and monitor
+		k.box("glass_rail", Vector3(x + 1.0, 1.62, -b + 0.72), Vector3(0.14, 0.22, 0.05))
+		k.box("metal_dark", Vector3(x - 0.95, 1.55, -b + 0.12), Vector3(0.62, 0.42, 0.08), Color(0.05, 0.06, 0.07), true)
+		k.box("neon", Vector3(x - 0.95, 1.55, -b + 0.17), Vector3(0.54, 0.34, 0.01), Color(0.02, 0.10, 0.08), true)
+		for w in 7: k.box("neon", Vector3(x - 1.18 + w * 0.077, 1.55 + [0.0, 0.02, -0.03, 0.13, -0.08, 0.01, 0.0][w], -b + 0.18), Vector3(0.05, 0.018, 0.01), Color(0.2, 1.0, 0.5), true)
+		for w in 9: k.box("fabric", Vector3(x - 1.9, 1.25, -b + 0.4 + w * 0.3), Vector3(0.05 + (w % 2) * 0.05, 2.0, 0.28), Color(0.62, 0.84, 0.84), true)
+		k.box("in_steel", Vector3(x - 1.9, 2.28, -b + 1.6), Vector3(0.04, 0.04, 2.8), Color(0.7, 0.7, 0.72))
+	thing(k, "in_steel", Vector3(-a + 1.6, 0.45, -b + 0.5), Vector3(2.6, 0.9, 0.6), Color(0.82, 0.84, 0.85))       # medicine store
+	k.box("in_wall", Vector3(-a + 1.6, 1.9, -b + 0.3), Vector3(2.6, 0.9, 0.35), Color(0.95, 0.96, 0.96), true)
+	for q in 8: k.box("paint", Vector3(-a + 0.6 + q * 0.28, 1.0, -b + 0.5), Vector3(0.14, 0.18 + (q % 3) * 0.05, 0.14), Color.from_hsv(q * 0.11, 0.35, 0.9))
+	_picture(k, Vector3(a - 0.05, 1.9, 4.0), Vector3.LEFT, 2.2, 1.2, 520)
+	_picture(k, Vector3(-a + 0.05, 1.9, 3.6), Vector3.RIGHT, 2.2, 1.2, 521)
+	_plant(k, Vector3(-a + 0.7, 0, b - 0.7))
+	_plant(k, Vector3(a - 0.7, 0, b - 0.7))
+	for x in [-5.5, 0.5, 6.0]: for z in [-4.6, 3.0]: _panel(k, o, Vector3(x, h, z), Vector3(1.8, 0, 0.6), 1.5, 8.5, Color(0.93, 0.98, 1.0))
+	o.staff = [["ped04", Vector3(-3.8, 0, -1.6), PI], ["ped09", Vector3(4.4, 0, -b + 3.1), PI]]
+	o.spots = [Vector3(o.door, 0, b - 2.0), Vector3(o.door, 0, 1.9), Vector3(-3.4, 0, 0.9), Vector3(-5.0, 0, 1.2)]
+	o.acts = [["See the doctor ($25)", Vector3(-3.6, 0, 0.7), 2.2], ["Donate blood", Vector3(4.4, 0, -b + 4.4), 2.2]]
+
+## Coastline Motors: cars on turntables behind the shop window.
+static func _fit_motors(k: MeshKit, o: Dictionary, a: float, b: float) -> void:
+	var h: float = o.h
+	k.wall("in_tiles", Vector3(-a, 0.024, b), Vector3.RIGHT, Vector3.FORWARD, a * 2, b * 2, Color(0.34, 0.35, 0.37))
+	o.cars = []
+	var keep := k.xf
+	for q in [["vireo", 0, Vector3(-4.8, 0, 2.6), 0.5], ["mesa", 7, Vector3(4.8, 0, 2.6), -0.5]]:
+		k.xf = keep * Transform3D(Basis(Vector3.UP, q[3]), q[2])
+		k.box("metal_dark", Vector3(0, 0.07, 0), Vector3(2.6, 0.14, 5.3), Color(0.10, 0.10, 0.11))
+		for s in [-1.0, 1.0]: k.box("neon", Vector3(s * 1.31, 0.07, 0), Vector3(0.02, 0.05, 5.2), Color(1.0, 0.72, 0.38), true)
+		k.solid(Vector3(0, 0.75, 0), Vector3(2.4, 1.5, 5.1))
+		k.xf = keep
+		o.cars.append([q[0], q[1], q[2] + Vector3.UP * 0.14, q[3]])
+	_counter(k, Vector3(-3.6, 0, -b + 2.2), Vector3(4.0, 1.04, 0.8), Color(0.16, 0.17, 0.19), Color(0.90, 0.90, 0.91))
+	thing(k, "metal_dark", Vector3(-4.6, 1.3, -b + 2.2), Vector3(0.5, 0.34, 0.06), Color(0.08, 0.08, 0.09), false)
+	k.box("paint", Vector3(-3.6, 2.2, -b + 0.04), Vector3(7.6, 2.0, 0.06), Color(0.62, 0.10, 0.06))
+	k.sign_at("Coastline Motors", Vector3(-3.6, 2.35, -b + 0.1), 0.0, 0.62, Color(1.0, 0.92, 0.80), true)
+	for q in Vehicle.PAINTS.size():     # paint samples: these are the colours on offer
+		k.box("paint", Vector3(1.6 + (q % 5) * 0.62, 2.35 - (q / 5) * 0.62, -b + 0.06), Vector3(0.5, 0.5, 0.05), (Vehicle.PAINTS[q] as Color).linear_to_srgb(), true)
+	for q in 2:                         # wheels on a stand
+		var c := Vector3(a - 0.6, 0.75 + q * 0.95, -b + 1.6)
+		k.box("in_steel", Vector3(a - 0.3, 1.2, -b + 1.6), Vector3(0.08, 2.4, 0.08), Color(0.3, 0.3, 0.32))
+		for s in 8: k.box("metal_dark", c + Vector3(0, sin(s * TAU / 8) * 0.29, cos(s * TAU / 8) * 0.29), Vector3(0.22, 0.13, 0.26), Color(0.04, 0.04, 0.04), true, Basis(Vector3.RIGHT, -s * TAU / 8))
+		for s in 5: k.box("in_steel", c + Vector3(-0.04, sin(s * TAU / 5) * 0.12, cos(s * TAU / 5) * 0.12), Vector3(0.05, 0.05, 0.24), Color(0.75, 0.62, 0.35) if q else Color(0.75, 0.76, 0.78), true, Basis(Vector3.RIGHT, -s * TAU / 5))
+	_sofa(k, Vector3(4.2, 0, -b + 2.4), 0.0, 2.6, Color(0.14, 0.15, 0.17))
+	thing(k, "in_wood", Vector3(4.2, 0.2, -b + 3.8), Vector3(1.2, 0.4, 0.6), Color(0.40, 0.27, 0.18))
+	_picture(k, Vector3(-a + 0.05, 2.0, 0.0), Vector3.RIGHT, 2.8, 1.3, 611)
+	_picture(k, Vector3(a - 0.05, 2.0, 0.0), Vector3.LEFT, 2.8, 1.3, 612)
+	_plant(k, Vector3(-a + 0.7, 0, -b + 0.8), 1.5)
+	for x in [-4.8, 0.0, 4.8]: for z in [-3.8, 2.8]: _panel(k, o, Vector3(x, h, z), Vector3(2.4, 0, 0.3), 1.9, 9.0, Color(1.0, 0.97, 0.92))
+	o.staff = [["ped06", Vector3(-3.4, 0, -b + 1.2), PI]]
+	o.spots = [Vector3(o.door, 0, b - 2.0), Vector3(o.door, 0, 0.6), Vector3(-1.4, 0, -1.6), Vector3(1.4, 0, -1.2)]
+	o.acts = [["Buy a car", Vector3(-3.4, 0, -b + 3.4), 2.0]]
+
+## Harbour office: chart wall, radio desk, post sorting and the weather board.
+static func _fit_office(k: MeshKit, o: Dictionary, a: float, b: float) -> void:
+	var h: float = o.h
+	var navy := Color(0.10, 0.22, 0.34)
+	k.wall("in_wood", Vector3(-a, 0.024, b), Vector3.RIGHT, Vector3.FORWARD, a * 2, b * 2, Color(0.72, 0.56, 0.42))
+	for x in [-a, a]: k.box("in_wood", Vector3(x, 0.5, 0), Vector3(0.06, 1.0, b * 2), Color(0.42, 0.28, 0.18), true)
+	k.box("in_wood", Vector3(0, 0.5, -b), Vector3(a * 2, 1.0, 0.06), Color(0.42, 0.28, 0.18), true)
+	# chart of the bay
+	k.box("in_wood", Vector3(-6.2, 2.1, -b + 0.05), Vector3(5.2, 2.3, 0.08), Color(0.36, 0.24, 0.16), true)
+	k.box("paint", Vector3(-6.2, 2.1, -b + 0.1), Vector3(5.0, 2.1, 0.02), Color(0.42, 0.64, 0.72), true)
+	k.box("paint", Vector3(-8.0, 2.1, -b + 0.115), Vector3(1.3, 2.1, 0.02), Color(0.90, 0.83, 0.64), true)
+	for q in 5: k.box("paint", Vector3(-4.6 + (q % 3) * 0.2, 1.95 + q * 0.09, -b + 0.115), Vector3(0.9 - q * 0.12, 0.10, 0.02), Color(0.90, 0.83, 0.64), true)
+	for q in 9: k.box("paint", Vector3(-7.2 + q * 0.3, 1.6 + sin(q * 0.9) * 0.18, -b + 0.12), Vector3(0.14, 0.025, 0.02), Color(0.75, 0.12, 0.08), true)
+	# weather board with a dial
+	k.box("metal_dark", Vector3(7.2, 2.0, -b + 0.06), Vector3(3.0, 1.9, 0.08), navy, true)
+	k.sign_at("Weather", Vector3(7.2, 2.72, -b + 0.12), 0.0, 0.26, Color(0.95, 0.85, 0.6))
+	for q in 12: k.box("neon", Vector3(6.4 + cos(q * TAU / 12) * 0.5, 1.85 + sin(q * TAU / 12) * 0.5, -b + 0.11), Vector3(0.05, 0.05, 0.02), Color(1.0, 0.9, 0.7) * 0.7, true)
+	k.box("paint", Vector3(6.55, 1.97, -b + 0.12), Vector3(0.42, 0.05, 0.02), Color(0.9, 0.25, 0.12), true, Basis(Vector3.BACK, 0.7))
+	for q in 4: k.box("neon", Vector3(8.0, 2.25 - q * 0.26, -b + 0.11), Vector3(0.9 - (q * 3 % 4) * 0.12, 0.07, 0.02), Color(0.5, 0.85, 1.0) * 0.6, true)
+	# counter with parcels
+	_counter(k, Vector3(2.4, 0, -1.6), Vector3(6.4, 1.06, 0.8), Color(0.34, 0.24, 0.17), Color(0.80, 0.70, 0.55))
+	var R := RandomNumberGenerator.new()
+	R.seed = 214
+	for q in 5:
+		var s := R.randf_range(0.26, 0.42)
+		k.box("in_wood", Vector3(0.0 + q * 0.62, 1.09 + s * 0.4, -1.7), Vector3(s * 1.2, s * 0.8, s), Color(0.86, 0.68, 0.46) * R.randf_range(0.85, 1.05), true)
+		k.box("paint", Vector3(0.0 + q * 0.62, 1.09 + s * 0.4, -1.7), Vector3(0.05, s * 0.8 + 0.006, s + 0.006), Color(0.75, 0.62, 0.35), true)
+	for lv in 4:                        # post shelves
+		k.box("in_steel", Vector3(2.4, 0.35 + lv * 0.62, -b + 0.4), Vector3(5.2, 0.04, 0.6), Color(0.55, 0.57, 0.6), true)
+		for q in 8:
+			if R.randf() < 0.25: continue
+			var s := R.randf_range(0.28, 0.48)
+			k.box("in_wood", Vector3(0.15 + q * 0.62, 0.37 + lv * 0.62 + s * 0.38, -b + 0.4), Vector3(s, s * 0.76, 0.42), Color(0.86, 0.68, 0.46) * R.randf_range(0.7, 1.05))
+	k.solid(Vector3(2.4, 1.3, -b + 0.4), Vector3(5.3, 2.6, 0.7))
+	# radio desk
+	thing(k, "in_wood", Vector3(-6.4, 0.40, -1.4), Vector3(2.8, 0.8, 1.0), Color(0.40, 0.27, 0.18))
+	for q in 3:
+		k.box("metal_dark", Vector3(-7.3 + q * 0.7, 1.02, -1.6), Vector3(0.6, 0.42, 0.4), Color(0.12, 0.14, 0.13), true)
+		k.box("neon", Vector3(-7.3 + q * 0.7, 1.08, -1.39), Vector3(0.36, 0.12, 0.01), Color(0.35, 1.0, 0.55) * 0.5, true)
+	thing(k, "fabric", Vector3(-6.4, 0.48, -2.6), Vector3(0.6, 0.1, 0.6), navy)
+	k.box("fabric", Vector3(-6.4, 0.85, -2.88), Vector3(0.6, 0.7, 0.08), navy, true)
+	k.box("in_steel", Vector3(-6.4, 0.22, -2.6), Vector3(0.07, 0.44, 0.07), Color(0.6, 0.6, 0.6))
+	# life ring, bench and pictures of ships
+	for q in 10: k.box("paint", Vector3(a - 0.1, 2.0 + sin(q * TAU / 10) * 0.42, 1.0 + cos(q * TAU / 10) * 0.42), Vector3(0.10, 0.17, 0.30), Color(0.93, 0.93, 0.9) if q % 5 else Color(0.85, 0.22, 0.08), true, Basis(Vector3.RIGHT, -q * TAU / 10))
+	thing(k, "in_wood", Vector3(-a + 0.5, 0.24, 3.2), Vector3(0.5, 0.48, 3.0), Color(0.50, 0.35, 0.24))
+	_picture(k, Vector3(-a + 0.05, 1.9, 3.2), Vector3.RIGHT, 2.4, 1.1, 700)
+	_picture(k, Vector3(a - 0.05, 2.0, 3.8), Vector3.LEFT, 1.9, 1.1, 701)
+	_plant(k, Vector3(a - 0.7, 0, b - 0.8), 1.4)
+	for x in [-7.0, 0.0, 7.0]: for z in [-3.4, 2.8]: _panel(k, o, Vector3(x, h, z), Vector3(1.2, 0, 0.5), 1.5, 8.5)
+	o.staff = [["ped03", Vector3(2.0, 0, -2.7), PI]]
+	o.spots = [Vector3(o.door, 0, b - 2.0), Vector3(o.door, 0, 1.6), Vector3(3.6, 0, 0.0), Vector3(-3.6, 0, 0.6)]
+	o.acts = [["Read the weather board", Vector3(7.2, 0, -b + 1.6), 2.0]]
+
 ## Street side of Kai's home: wall, picture window and the door opening.
 static func home_front(k: MeshKit, xf: Transform3D, w: float, d: float, h: float, top: float, col: Color) -> void:
 	var dx := -w / 2 + 4.7
@@ -529,6 +666,11 @@ func _wake(r: Dictionary, on: bool) -> void:
 		o.light_volumetric_fog_energy = 0.0
 		add_child(o)
 		r.lamps.append(o)
+	for c in r.get("cars", []):         # real models, only while somebody is close enough to look
+		var v: Dictionary = Vehicle.visual(c[0], Vehicle.PAINTS[c[1]])
+		add_child(v.root)
+		v.root.transform = r.xf * Transform3D(Basis(Vector3.UP, c[3]), c[2])
+		r.lamps.append(v.root)
 	if not open(r): return
 	for s in r.staff:
 		var h := Human.make(s[0])
@@ -554,6 +696,12 @@ func _act(what: String) -> void:
 				Game.clock = fposmod(Game.clock + 0.25, 24.0)
 				Game.toast.emit("Energy restored")
 		"Play Lantern Run": Game.hud.open_arcade()
+		"Buy a car": Game.hud.open_shop("motors")
+		"See the doctor ($25)": _doctor()
+		"Donate blood": _donate()
+		"Read the weather board":
+			var f := Game.forecast()
+			Game.toast.emit("%s. %s" % [tr(Game.weather), tr("No change expected") if f[0] == Game.weather else tr("%s in about %d hours") % [tr(f[0]), f[1]]])
 		"Buy popcorn ($4)": _eat(4, 25.0)
 		"Buy a warm lantern bun ($6)": _eat(6, 45.0)
 		"Take a room until morning ($40)": if Game.pay(-40): _sleep()
@@ -565,6 +713,29 @@ func _eat(price: int, gives: float) -> void:
 	elif Game.pay(-price):
 		Game.energy = minf(100.0, Game.energy + gives)
 		Game.toast.emit("That tasted good")
+
+const FIT_HOURS := 24.0
+## A check-up lasts: for a day Kai tires only half as fast.
+func _doctor() -> void:
+	if Game.fit(): Game.toast.emit("The doctor says you are in great shape")
+	elif Game.pay(-25):
+		Game.energy = 100.0
+		Game.player.stamina = 100.0
+		Game.stats.fit_until = Game.hours() + FIT_HOURS
+		Game.clock = fposmod(Game.clock + 0.25, 24.0)
+		Game.hud.fade_through()
+		Game.toast.emit("You feel fit. You tire half as fast for a day")
+
+func _donate() -> void:
+	if Game.hours() < float(Game.stats.get("blood_after", 0.0)): Game.toast.emit("Come back in a few days")
+	elif Game.energy < 65.0: Game.toast.emit("You are too tired for that. Eat something first")
+	else:
+		Game.energy -= 40.0
+		Game.stats.blood_after = Game.hours() + 72.0
+		Game.stats.donations = int(Game.stats.get("donations", 0)) + 1
+		Game.pay(40)
+		Game.hud.fade_through()
+		Game.toast.emit("Thank you. Somebody will be very glad")
 
 func _sleep() -> void:
 	if Game.clock > 7.5: Game.day += 1

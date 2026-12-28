@@ -20,6 +20,7 @@ class Ped extends AnimatableBody3D:
 	var next_corner := 0
 	var dodge := Vector3.ZERO
 	var said := 0.0
+	var hurry := 0.0
 	var label: Label3D
 	var cur := 0.0
 	var door: Array = []        # [place, facing] and for walk-in rooms the places to look at
@@ -32,6 +33,7 @@ class Ped extends AnimatableBody3D:
 	var look_t := 0.0
 var list: Array[Ped] = []
 var enabled := true
+var honked := Vector3.INF      ## where the player sounded the horn during this frame
 var max_override := -1
 var _t := 0.0
 var npcs := {}
@@ -90,6 +92,7 @@ func _physics_process(dt: float) -> void:
 		if _grid.has(c): _grid[c].append(p)
 		else: _grid[c] = [p]
 	for p in list: _tick(p, dt, P)
+	honked = Vector3.INF
 	_t -= dt
 	if _t < 0.0:
 		_t = 0.3
@@ -116,9 +119,15 @@ func _tick(p: Ped, dt: float, P: Node3D) -> void:
 				p.state = "dodge"
 				p.timer = 1.1
 				_say(p, ["Whoa!", "Hey! Sidewalk!", "Look out!"].pick_random())
+	# a car horn close by: people on the road hurry, the others look round
+	if honked != Vector3.INF and p.global_position.distance_to(honked) < 13.0 and not p.state in ["dodge", "sit", "inside", "browse"]:
+		if p.state == "cross": p.hurry = 2.5
+		elif p.state in ["chat", "stand", "wait"]: p.human.look_at(Vector3(honked.x, p.global_position.y, honked.z), Vector3.UP)
+		if p.label == null and randf() < 0.5: _say(p, ["Hey, easy on the horn!", "All right, all right!", "I can hear you!"].pick_random())
+	p.hurry = maxf(0.0, p.hurry - dt)
 	var rainy: bool = Game.wx[1] > 0.3
 	var dry: bool = p.brolly != null and p.brolly.visible
-	var want := p.speed * (2.6 if rainy and p.zone != "pier" and not dry else 1.0)
+	var want := p.speed * (2.4 if p.hurry > 0.0 else 1.0) * (2.6 if rainy and p.zone != "pier" and not dry else 1.0)
 	match p.state:
 		"dodge":
 			p.timer -= dt

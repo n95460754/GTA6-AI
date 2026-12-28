@@ -74,8 +74,11 @@ func begin(saved := {}) -> void:
 		step = clampi(int(saved.get("step", 0)), 0, DATA[id].objectives.size() - 1)
 		mission_t = float(saved.get("t", 0.0))
 		state = saved.get("state", {})
-		if objective().type == "haul":       # the lent van is not saved: go back to picking it up
-			while step > 0 and objective().type != "enter": step -= 1
+		var back := step                     # a lent car is not saved: go back to picking it up
+		while back > 0 and DATA[id].objectives[back].type != "enter": back -= 1
+		if back < step and DATA[id].objectives[back].has("van"):
+			step = back
+			for k in ["i", "t"]: state.erase(k)
 		if DATA[id].has("weather"):
 			Game.set_weather(DATA[id].weather, true)
 			Game.lock_weather = true
@@ -109,7 +112,9 @@ func _harbour() -> void:
 
 ## Hands the lent van over to normal traffic, which removes it once nobody is near.
 func _return_van() -> void:
-	if is_instance_valid(_van): Game.world.traffic.parked["x%d" % _van.get_instance_id()] = _van
+	if is_instance_valid(_van):
+		_van.locked = _van.has_meta("take_back")          # the showroom wants its car back, get out and it stays shut
+		Game.world.traffic.parked["x%d" % _van.get_instance_id()] = _van
 	_van = null
 
 func _lend(o: Dictionary) -> void:
@@ -122,6 +127,7 @@ func _lend(o: Dictionary) -> void:
 			T.parked.erase(k)
 	_van = Vehicle.make(o.van, Color(0.86, 0.90, 0.92))
 	_van.locked = false
+	if o.get("take_back", false): _van.set_meta("take_back", true)
 	Game.world.add_child(_van)
 	_van.global_transform = Transform3D(Basis(Vector3.UP, PI), v3(o.pos))
 	_van.reset_physics_interpolation()
@@ -244,6 +250,9 @@ func _enter_step(restored: bool) -> void:
 			for q in o.people.size(): if _has(state.left, q): _spawn_person(q, o)
 		"race":
 			if not state.has("i"): state.i = 0; state.t = 0.0
+		"parcels":
+			if not state.has("left"): _load_parcels(o)
+			for q in state.left.size(): _offer_parcel(state.left[q])
 		"deliver":
 			if not state.has("to"):
 				var i := randi_range(1, 3)
@@ -479,6 +488,12 @@ func _process(dt: float) -> void:
 			if target == Vector3.INF: _next()
 			elif state.left_t < 0.0: fail("The ship had to turn back")
 		"fare": _fare(o, P, dt)
+		"parcels":
+			state.left_t -= dt
+			target = Vector3.INF
+			for p in stops(): if target == Vector3.INF or _flat(P.global_position, p) < _flat(P.global_position, target): target = p
+			target_r = 1.4
+			if state.left_t < 0.0: fail("The parcels are late")
 		"goto":
 			if o.has("limit"):
 				state.left_t -= dt
@@ -504,7 +519,11 @@ func _process(dt: float) -> void:
 			var foot: bool = o.get("foot", false)
 			target_r = 3.0 if foot else 7.0
 			if int(state.i) > 0: state.t += dt
+			var lent := is_instance_valid(_van)
+			if lent and P.vehicle != _van: target = _van.global_position
 			if state.t > float(o.limit): fail("Out of time")
+			elif lent and (_van.health <= 0.0 or _van.in_water): fail("The car is out of action")
+			elif lent and P.vehicle != _van: pass
 			elif (P.vehicle == null if foot else P.vehicle != null and P.vehicle is Boat == o.get("boat", false)) and _flat(P.global_position, target) < (3.2 if foot else 9.0):
 				state.i = int(state.i) + 1
 				Audio.ui("ui_ok", -4)
@@ -690,6 +709,45 @@ func _pick_up(o: Dictionary, car: Vehicle) -> void:
 		state.left_t = L / float(o.pace) + 30.0
 	target = v3(state.to)
 
+## Addresses in several districts. The time is enough for a sensible order, not for zigzagging.
+func _load_parcels(o: Dictionary) -> void:
+	var all: Array = []
+	for i in 3: for j in range(1, 8): all.append([City.AV[i] - 9.0, 0.15, City.ST[j] + randf_range(30, 70)])
+	all.shuffle()
+	state.left = []
+	for a in all:            # no two in the same street
+		if state.left.size() < int(o.count) and state.left.all(func(b: Array) -> bool: return _flat(v3(a), v3(b)) > 90.0): state.left.append(a)
+	state.count = state.left.size()
+	var at: Vector3 = Game.player.global_position
+	var rest: Array = state.left.duplicate()
+	var L := 0.0
+	while not rest.is_empty():
+		rest.sort_custom(func(a: Array, b: Array) -> bool: return _flat(v3(a), at) < _flat(v3(b), at))
+		var r := City.route(at, v3(rest[0]))
+		for q in range(1, r.size()): L += r[q].distance_to(r[q - 1])
+		at = v3(rest.pop_front())
+	state.left_t = L / float(o.pace) + 24.0 * state.count
+	Game.toast.emit("The map shows every address. You choose the order")
+
+func _offer_parcel(a: Array) -> void:
+	var e: Dictionary = Game.world.add_interact(v3(a), 2.6, tr("Hand over the parcel"), Callable(), func() -> bool: return not talking and Game.player.vehicle == null)
+	e.fn = func() -> void:
+		if active == "" or objective().type != "parcels": return
+		Game.world.interact.erase(e)
+		_points.erase(e)
+		state.left = state.left.filter(func(b: Array) -> bool: return b != a)
+		Game.stats.parcels = int(Game.stats.get("parcels", 0)) + 1
+		Audio.ui("cash", -12)
+		Game.player.human.play("wave")
+		if state.left.is_empty():
+			state.bonus = int(clampf(float(state.left_t), 0.0, 120.0) * 0.6)
+			_next()
+	_points.append(e)
+
+## Places the map marks besides the next target.
+func stops() -> Array:
+	return state.left.map(func(a: Array) -> Vector3: return v3(a)) if active != "" and objective().type == "parcels" and state.has("left") else []
+
 ## The scanner beeps faster the closer Kai gets to the right crate.
 func _scan(o: Dictionary, dt: float) -> void:
 	var P: Vector3 = Game.player.global_position
@@ -784,13 +842,16 @@ func hud_text() -> String:
 	var t := tr(o.text)
 	match o.type:
 		"warn": t += "  %d/%d" % [o.people.size() - state.left.size(), o.people.size()]
-		"race": t += "  %d/%d   %s" % [int(state.i), o.points.size(), clock(state.t)]
+		"race":
+			if is_instance_valid(_van) and Game.player.vehicle != _van: t = tr("Get back in the car")
+			t += "  %d/%d   %s" % [int(state.i), o.points.size(), clock(state.t)]
 		"search": if state.has("sig") and target == Vector3.INF: t += "   %s %d%%" % [tr("signal"), state.sig]
 		"haul":
 			if Game.player.vehicle != _van: t = tr("Get back in the van")
 			t += "  %d/%d   %s %d%%   %s" % [int(state.at), state.drops.size(), tr("cargo"), roundi(state.cargo), clock(state.left_t)]
 		"beacons": t += "  %d/%d   %s" % [state.lit.size(), Port.BEACONS.size(), clock(state.left_t)]
 		"deliver": t += "   " + clock(state.left_t)
+		"parcels": t += "  %d/%d   %s" % [int(state.count) - state.left.size(), int(state.count), clock(state.left_t)]
 		"photo": if not _golden(o): t = tr(o.wait)
 		"goto": if o.has("limit"): t += "   " + clock(state.left_t)
 		"fare":

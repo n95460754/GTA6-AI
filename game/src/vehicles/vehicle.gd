@@ -263,7 +263,9 @@ func set_input(gas: float, brake: float, steer: float, hand: bool) -> void:
 	_gas = gas; _brk = brake; _str = steer; _hand = hand
 	if gas + brake > 0.01: sleeping = false
 
-func honk() -> void: Audio.at("horn", global_position, 0.0, 1.0 if spec.m < 3000 else 0.6)
+func honk() -> void:
+	Audio.at("horn", global_position, 0.0, 1.0 if spec.m < 3000 else 0.6)
+	Game.world.peds.honked = global_position
 func speed_kmh() -> float: return linear_velocity.length() * 3.6
 func fwd_speed() -> float: return linear_velocity.dot(-global_basis.z)
 

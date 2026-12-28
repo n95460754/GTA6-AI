@@ -73,16 +73,29 @@ func _process(dt: float) -> void:
 	_wx_timer -= dt
 	if _wx_timer <= 0.0 and not lock_weather:
 		_wx_timer = randf_range(150, 330)
-		weather = NEXT[weather].pick_random()
+		weather = forecast()[0]
+		_next = ""
 	RenderingServer.global_shader_parameter_set("wetness", wet)
 	RenderingServer.global_shader_parameter_set("night", night_amount())
 	RenderingServer.global_shader_parameter_set("rain", wx[1])
 	RenderingServer.global_shader_parameter_set("wind", wx[3])
-	energy = maxf(TIRED, energy - dt * 0.03)
+	energy = maxf(TIRED, energy - dt * (0.015 if fit() else 0.03))
+
+## Hours since the first midnight.
+func hours() -> float: return day * 24.0 + clock
+func fit() -> bool: return hours() < float(stats.get("fit_until", 0.0))
+
+var _next := ""
+## What the weather turns to next and in how many hours. It does come true, unless a mission changes it.
+func forecast() -> Array:
+	if lock_weather: return [weather, 0]
+	if _next == "": _next = NEXT[weather].pick_random()
+	return [_next, maxi(1, roundi(_wx_timer * clock_rate))]
 
 func set_weather(w: String, instant := false) -> void:
 	weather = w
 	_wx_timer = 300.0
+	_next = ""
 	if instant:
 		wx = WEATHER[w].duplicate()
 		wet = 1.0 if wx[1] > 0.05 else 0.0

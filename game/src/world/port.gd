@@ -80,14 +80,14 @@ static func _office(k: MeshKit, R: RandomNumberGenerator) -> void:
 	var col := Color(0.93, 0.92, 0.88)
 	var F := City._faces(c, 14, 22)
 	for f in 4:
-		if f == 0: City.storefront(k, F[f][0], F[f][1], F[f][2], 4.0, Color(0.16, 0.36, 0.45), 0.42, "Port Halcyon", Color(0.95, 0.72, 0.30))
+		if f == 0: City.storefront(k, F[f][0], F[f][1], F[f][2], 4.0, Color(0.16, 0.36, 0.45), 0.42, "Port Halcyon", Color(0.95, 0.72, 0.30), true)
 		else: k.wall("stucco", F[f][0], F[f][1], Vector3.UP, F[f][2], 4.0, col)
 		City.win_wall(k, F[f][0] + Vector3.UP * 4.0, F[f][1], F[f][2], 2, 3.2, maxi(3, roundi(F[f][2] / 2.6)), col, {"seed": 0.42, "win": 0.7, "tall": 0.5})
 	City.roof(k, c + Vector3.UP * 10.4, 14, 22, Color(0.16, 0.36, 0.45), R)
-	k.solid(c + Vector3.UP * 5.2, Vector3(14, 10.4, 22))
+	Interiors.shopfront(k, "office", Interiors.frame(c, F[0][1]), 22, 14, 4.0, 10.4)
 	k.box("metal_dark", c + Vector3(-3, 16.5, 5), Vector3(0.2, 12, 0.2), Color(0.8, 0.8, 0.8))
 	k.box("neon", c + Vector3(-3, 22.6, 5), Vector3(0.35, 0.35, 0.35), Color(1, 0.15, 0.1))
-	for q in 3: k.prop("potted_plant_02", c + Vector3(7.7, 0, -9.0 + q * 3.0), q, 1.1)
+	for q in 3: k.prop("potted_plant_02", c + Vector3(7.7, 0, -10.0 + q * 2.6), q, 1.1)
 	k.prop("bench", c + Vector3(8.0, 0, 7.5), PI / 2)
 	k.lamps.append(c + Vector3(9.5, 3.4, 1.0))
 

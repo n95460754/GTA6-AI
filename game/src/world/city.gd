@@ -21,6 +21,8 @@ const GARAGE := Vector3(-124.0, 0.15, -130.0)
 const HOME := Vector3(-336.9, 0.17, 123.0)       ## Kai's house in Cypress Grove (centre)
 const DECK := Vector3(-252.0, 192.55, 56.0)      ## top of Solaria Tower
 const BOUTIQUE := Vector3(-124.0, 0.15, 60.0)
+const CLINIC := Vector3(-122.0, 0.15, 122.5)
+const MOTORS := Vector3(-122.0, 0.15, -178.0)
 const PASTEL := [Color(0.96, 0.78, 0.70), Color(0.72, 0.88, 0.84), Color(0.97, 0.90, 0.72), Color(0.92, 0.72, 0.78), Color(0.76, 0.84, 0.94), Color(0.95, 0.93, 0.88), Color(0.86, 0.80, 0.92)]
 const HOTELS := ["The Marabel", "Coraline", "Hotel Azure", "Seabright", "The Palomar", "Vista Mar", "Tidewater", "Solstice", "La Brisa", "Halcyon", "The Sandpiper", "Crestline", "Miramonte", "Bluewave", "The Alcove", "Sunset Royal", "Oleander", "The Lido Star", "Mariposa", "Opaline", "Portside", "The Regent Palm", "Costa Linda", "Lumina"]
 const SHOPS := ["Reef Records", "Palm & Pine", "Mango Mart", "Neon Noodles", "Tide Optics", "Fresco Pizza", "Lucky Lotus", "Sole Society", "Vice Vinyl", "Blue Crab", "Papaya Juice", "Pixel Arcade", "Coast Cycles", "Sundrop Gelato", "Cactus Books", "Little Havarti Deli", "Wave Pharmacy", "Rosa Flowers", "Turbo Tacos", "Golden Shear", "Moonlight Cinema", "Shoreline Surf"]
@@ -491,7 +493,9 @@ static func _shopping(k: MeshKit, R: RandomNumberGenerator, x0: float, z0: float
 			var L := minf(R.randf_range(12, 20), z1 - 5.5 - z)
 			if z1 - 5.5 - (z + L) < 12.0: L = z1 - 5.5 - z
 			var x := x1 - 5.5 - 8.0 if side == 0 else x0 + 5.5 + 8.0
-			_shop(k, R, Vector3(x, 0.15, z + L / 2), 16.0, L, R.randi_range(0, 3), side)
+			var clinic := j == 5 and side == 0 and z == z0 + 5.5
+			if clinic: L = 20.0
+			_shop(k, R, Vector3(x, 0.15, z + L / 2), 16.0, L, 2 if clinic else R.randi_range(0, 3), side, "Halcyon Clinic" if clinic else "", "clinic" if clinic else "")
 			z += L
 	var c := Vector3((x0 + x1) / 2, 0.15, (z0 + z1) / 2)
 	if R.randf() < 0.6:
@@ -537,7 +541,7 @@ static func _garage_block(k: MeshKit, R: RandomNumberGenerator, x0: float, z0: f
 	k.sign_at("Rex's Garage", b + Vector3(8.14, 5.0, 0), PI / 2, 0.95, Color(1.0, 0.75, 0.25))
 	k.lamps.append(b + Vector3(0, 3.8, 0))
 	k.lamps.append(g + Vector3(2, 4.2, 6))
-	_shop(k, R, Vector3(x1 - 13.5, 0.15, z0 + 15), 16, 17, 2, 0)
+	_shop(k, R, Vector3(x1 - 13.5, 0.15, z0 + 15), 16, 17, 2, 0, "Coastline Motors", "motors")
 	_shop(k, R, Vector3(x1 - 13.5, 0.15, g.z - 26.5), 16, 14, 1, 0)      # south of the garage, not in its third bay
 	for q in 4: _shop(k, R, Vector3(x0 + 13.5, 0.15, z0 + 14 + q * 19.0), 16, 18, R.randi_range(0, 3), 1)
 	_parking(k, R, Vector3(x0 + 32, 0.15, (z0 + z1) / 2), 18, 60)

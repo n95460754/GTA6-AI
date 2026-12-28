@@ -206,5 +206,125 @@
   "objectives": [
     {"type": "talk", "npc": "iris", "pos": [446.0, 0.15, -52.0], "text": "Talk to Iris", "lines": [["Iris", "The last ferry stopped in the year the bridge opened. Some people still hate the bridge."], ["Kai", "And I still have a boat. Sort of."], ["Iris", "One wants to go over, one wants to come home. Stop beside the dock and let the ropes do the rest."]]},
     {"type": "fare", "boat": true, "count": 2, "pace": 8.0, "text": "Bring the boat next to your passenger", "drive": "Take your passenger to the other dock"}
-  ]}
+  ]},
+"test_drive": {
+ "title": "Test Drive",
+ "giver": "motors",
+ "pos": [
+  -136.0,
+  0.17,
+  -179.0
+ ],
+ "yaw": -90,
+ "reward": 80,
+ "needs": [
+  "first_light"
+ ],
+ "repeat": true,
+ "desc": "Coastline Motors lends you a Vireo GT for one lap. Beat 85 seconds for silver, 68 for gold.",
+ "optional": [
+  {
+   "type": "no_damage",
+   "min": 95,
+   "text": "Return the car without a scratch",
+   "reward": 70
+  }
+ ],
+ "objectives": [
+  {
+   "type": "enter",
+   "van": "vireo",
+    "take_back": true,
+   "pos": [
+    -115.7,
+    0.3,
+    -166.0
+   ],
+   "text": "Get in the Vireo GT"
+  },
+  {
+   "type": "race",
+   "record": "best_trial",
+   "limit": 150,
+   "silver": 85,
+   "gold": 68,
+   "text": "Drive the test lap",
+   "points": [
+    [
+     -110,
+     -100
+    ],
+    [
+     -110,
+     0
+    ],
+    [
+     -160,
+     0
+    ],
+    [
+     -210,
+     0
+    ],
+    [
+     -210,
+     -100
+    ],
+    [
+     -260,
+     -100
+    ],
+    [
+     -310,
+     -100
+    ],
+    [
+     -310,
+     -200
+    ],
+    [
+     -210,
+     -200
+    ],
+    [
+     -160,
+     -200
+    ],
+    [
+     -110,
+     -200
+    ],
+    [
+     -110,
+     -172
+    ]
+   ]
+  }
+ ]
+},
+"parcel_run": {
+ "title": "Parcel Run",
+ "giver": "office",
+ "pos": [
+  -31.6,
+  0.17,
+  429.6
+ ],
+ "yaw": -90,
+ "reward": 150,
+ "needs": [
+  "first_light"
+ ],
+ "repeat": true,
+ "desc": "Five parcels, five addresses, one clock. Any vehicle, any order.",
+ "optional": [],
+ "objectives": [
+  {
+   "type": "parcels",
+   "count": 5,
+   "pace": 9.0,
+   "text": "Deliver the parcels in any order"
+  }
+ ]
+}
 }

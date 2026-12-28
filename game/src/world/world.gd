@@ -251,7 +251,7 @@ func _make_props(list: Array) -> Node3D:
 			sm.transform_format = MultiMesh.TRANSFORM_3D
 			sm.mesh = shade
 			sm.instance_count = mm.instance_count
-			sm.buffer = mm.buffer
+			for q in by[k].size(): sm.set_instance_transform(q, by[k][q])
 			var si := MultiMeshInstance3D.new()
 			si.multimesh = sm
 			si.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
