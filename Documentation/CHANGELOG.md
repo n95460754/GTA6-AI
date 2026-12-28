@@ -1,4 +1,22 @@
 # Changelog
+## 0.8.0 - Light Feet
+A release about speed, phones and settings that survive, with three more places to walk into.
+- Faster: people, cars, street furniture and whole blocks now cast one joined shadow instead of one for every material. On Ocean Parade the shadow maps need about a quarter of the draw calls, Downtown about a third, and the picture looks the same (44)
+- Fixed: **the Android version crashed while loading.** Repeated sounds read one sample behind the end of their file. An emulator found it; versions 0.1.0 to 0.7.0 contain the same mistake (48)
+- Fixed: a settings file cut off while it was being written lost every setting. It is now written safely and mended from a copy (43)
+- Fixed: any change of a setting, even the volume, rebuilt all street furniture (45)
+- Fixed: on Android the game ran on at once when the player came back to the app. It now saves on leaving and waits in the pause menu (46)
+- New: Halcyon Clinic. A check-up halves tiredness for a day, blood can be donated
+- New: Coastline Motors, a showroom with real cars. Choose a colour, buy, or take the Test Drive, a timed lap with medals
+- New: the harbour office is open. It has a weather board whose forecast comes true, and the Parcel Run: five addresses, one clock, any vehicle, any order
+- New: people on a crossing hurry when a car sounds its horn, others turn round or answer back
+- Touch: indicator buttons, separate layouts for walking and driving, a button for the original places, adjustable visibility
+- New: **film look**. Wet and night streets mirror the city (from Very High on a computer), beams stand under street lamps, headlights and the lighthouse, signs light the pavement in their colour, every window glows after dark, distant things blur slightly and the colours are graded. Three switches in Settings > Graphics
+- New: car paint ages. Some cars in traffic are scratched or rusty, accidents leave scratches, a respray covers them. Leaves, weeds and gravel lie along the kerbs
+- Desktop: an option that lowers the resolution when the picture gets slow (off at first)
+- Sound: a limiter on the output, measured at -1 dB with twenty loud sounds at once
+- Tests: 428 to 486 checks, one of them proves that every menu can be used with arrow keys alone; a workflow that plays the game on an Android emulator
+- Saves from 0.5.0, 0.6.0 and 0.7.0 load, each checked with a file written by the old version, and so do the settings of 0.7.0
 ## 0.7.0 - Solid Ground
 A release about reliability. The game now runs on real Windows and macOS machines after every push, and that found two faults nobody could see here.
 - Fixed: on Windows with Direct3D 12 whole evenings turned white or black (bug 31)

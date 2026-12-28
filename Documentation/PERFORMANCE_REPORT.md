@@ -1,62 +1,82 @@
-# Performance report, version 0.7.0
-**No PC graphics card and no phone was available. These numbers do not predict the frame rate on a computer at home.**
+# Performance report, version 0.8.0
+**No PC graphics card and no phone was available. Nothing here predicts the frame rate on a computer or phone at home.** Every number below was drawn or computed by the processor.
 
-Machine: Intel Xeon 2.10 GHz, 4 threads, Linux container, no GPU. Measured 28 December 2026.
+Machine: Intel Xeon 2.10 GHz, 4 threads, Linux container, no GPU. Drawing goes through llvmpipe, a graphics card imitated in software. Measured 28 December 2026.
+
+## What the joined shadows save
+Preset High with global illumination, fog, ambient occlusion and screen reflections off, 640x360, cars and people removed so that both versions show the same picture (`res://tests/draws.tscn -- places=0,3 empty`).
+
+| Place | Shadow draw calls 0.7.0 | 0.8.0 | Visible draw calls 0.7.0 | 0.8.0 | Shadow triangles 0.7.0 | 0.8.0 |
+|---|---|---|---|---|---|---|
+| Ocean Parade | 1106 | **391** | 659 | 653 | 1182k | 1272k |
+| Downtown | 791 | **291** | 479 | 472 | not noted | 817k |
+
+Counted before the film look was added. Fewer draw calls spare the processor; how many frames per second that gives on a real graphics card is **not known**.
+
+## Frame time against 0.7.0
+Both versions in turn in the same minutes, 640x360, 5 s per place, average ms per frame.
+
+| Preset, place | 0.7.0 | 0.8.0 without the film look | Video memory MB |
+|---|---|---|---|
+| Very Low, Downtown | 204, 210 | 187, 190 | 292 to 312 |
+| Very Low, Ocean Parade | 253 | 250 | 285 to 309 |
+| Medium, Downtown | 560, 585 | 518, 558 | 306 to 329 |
+| Medium, Ocean Parade | 691 | 612 | 308 to 332 |
+
+About 1 to 11 % faster, with some 20 MB more memory for the shadow shapes. An earlier state of this version was 25 % **slower** than 0.7.0 and used 116 MB more; this comparison found both faults ([bugs 49 and 50](BUG_TRACKER.md)).
+
+## What the film look costs
+Medium, Flamingo Avenue at night, 640x360, two runs each in turn.
+
+| | ms per frame | Draw calls |
+|---|---|---|
+| Everything off | 528, 597 | 858, 928 |
+| Light beams and film look (from Low) | 562, 539 | 921, 888 |
+| With road reflections (from Very High) | 924, 823 | 1884, 1700 |
+
+Beams and film look: no difference beyond the scatter. **Road reflections cost about half as much again**, because the city is drawn a second time. They pause on dry streets by day, indoors and at sea, never run on phones, and can be switched off in Settings > Graphics.
+
+On the lowest preset the finished version was compared with 0.7.0 once more: Ocean Parade 339 and 242 against 228 and 243 ms, Flamingo Avenue at night 199 and 212 against 197 and 207, Downtown 160 and 172 against 178 and 179. So nothing changed there beyond the scatter; the 339 was the very first run.
+
+GitHub's Windows machine, also without a graphics card, drew the exported game at 0.8 to 1.5 FPS (0.7.0: 1.3 to 4.5). The comparison above, on one machine in the same minutes, does not show that difference, so the machines are the likely reason. That is not proved.
 
 ## Simulation only
-Source version, no drawing (`--headless --fixed-fps 60 -- --benchmark secs=3`): one frame is one 60 Hz step of physics, traffic, people and scripts. The budget for 60 FPS is 16.7 ms.
+No drawing (`--headless --fixed-fps 60 -- --benchmark secs=3`): one frame is one 60 Hz step of physics, traffic, people and scripts. The budget for 60 FPS is 16.7 ms.
 
-| Place | Average ms per frame | Cars | People | Memory MB |
+| Place | 0.7.0 ms | 0.8.0 ms | 0.7.0 memory MB | 0.8.0 memory MB |
 |---|---|---|---|---|
-| Ocean Parade | 1.73 | 9 | 11 | 387 |
-| Halcyon Beach | 1.71 | 9 | 10 | 387 |
-| Flamingo Avenue, night | 1.59 | 7 | 9 | 387 |
-| Downtown | 1.53 | 9 | 10 | 390 |
-| Port Halcyon | 1.55 | 9 | 10 | 390 |
-| Lantern Bridge | 1.83 | 9 | 10 | 390 |
-| Lantern Key | 1.69 | 9 | 10 | 392 |
-| Ocean Parade, storm | 1.52 | 6 | 2 | 392 |
+| Ocean Parade | 3.76 | 3.70 | 392 | 419 |
+| Halcyon Beach | 3.42 | 3.30 | 394 | 422 |
+| Flamingo Avenue, night | 2.99 | 3.28 | 394 | 422 |
+| Downtown | 2.95 | 3.09 | 395 | 423 |
+| Port Halcyon | 3.02 | 3.19 | 394 | 422 |
+| Lantern Bridge | 3.03 | 3.08 | 394 | 423 |
+| Lantern Key | 3.13 | 3.59 | 395 | 424 |
+| Ocean Parade, storm | 2.67 | 2.88 | 394 | 422 |
 
-Compared with 0.6.0 on the same machine in the same minutes, two runs each in turn, average over all places: 0.6.0 1.57 and 1.56 ms, 0.7.0 1.58 and 1.56 ms. **No difference**: the additions cost nothing measurable, and nothing became faster. The lower numbers than in the last report come from the machine.
+Average 3.12 against 3.26 ms. That lies within the scatter: at Lantern Key 0.8.0 happened to have 39 cars on the road, 0.7.0 had 23.
 
-## Drawing on a virtual Apple graphics chip
-Exported macOS build 0.7.0 on GitHub's `macos-latest`, Metal, Forward+, window 960x540, automatic preset, 1 s per place, first start. Two more runs gave 51 to 77 FPS at most places, 29 to 41 Downtown and a single place near 3 FPS each time. The first place is slow, probably because the engine is still preparing; that was not examined.
-
-| Place | Average ms | FPS | Draw calls | Primitives | Video MB |
-|---|---|---|---|---|---|
-| Ocean Parade (first) | 341 | 2.9 | 3654 | 2749k | 597 |
-| Halcyon Beach | 13.0 | 76.8 | 552 | 580k | 588 |
-| Flamingo Avenue, night | 17.6 | 56.8 | 2124 | 1760k | 588 |
-| Downtown | 41.3 | 24.2 | 2056 | 1569k | 578 |
-| Port Halcyon | 15.2 | 66.0 | 815 | 606k | 570 |
-| Lantern Bridge | 13.0 | 77.1 | 731 | 655k | 574 |
-| Lantern Key | 15.9 | 62.8 | 895 | 1123k | 575 |
-| Ocean Parade, storm | 17.8 | 56.2 | 1691 | 1626k | 576 |
-
-The first run there took 539 s for all eight places, the second 77 s: the first time the shaders have to be prepared, which can take minutes. These are short runs on a shared virtual machine at a small window size.
-
-## Drawing on the processor
-Exported Linux build 0.7.0, window 640x360, preset Very Low, Forward+, Vulkan through llvmpipe, 1 s per place, so only a few frames each.
+## The exported game
+Exported Linux build, window 960x540, automatic preset, 1 s per place, so only a few frames each.
 
 | Place | Average ms | FPS | Draw calls | Primitives | Video MB |
 |---|---|---|---|---|---|
-| Ocean Parade | 208 | 4.8 | 773 | 525k | 285 |
-| Halcyon Beach | 122 | 8.2 | 205 | 285k | 284 |
-| Flamingo Avenue, night | 179 | 5.6 | 657 | 549k | 283 |
-| Downtown | 153 | 6.5 | 472 | 351k | 285 |
-| Port Halcyon | 80 | 12.5 | 200 | 240k | 285 |
-| Lantern Bridge | 92 | 10.8 | 202 | 287k | 284 |
-| Lantern Key | 174 | 5.8 | 207 | 223k | 288 |
-| Ocean Parade, storm | 150 | 6.7 | 480 | 489k | 286 |
+| Ocean Parade | 709 | 1.4 | 1090 | 1315k | 364 |
+| Halcyon Beach | 330 | 3.0 | 246 | 481k | 366 |
+| Flamingo Avenue, night | 976 | 1.0 | 1759 | 2008k | 380 |
+| Downtown | 592 | 1.7 | 786 | 943k | 377 |
+| Port Halcyon | 311 | 3.2 | 222 | 428k | 376 |
+| Lantern Bridge | 465 | 2.1 | 239 | 480k | 374 |
+| Lantern Key | 526 | 1.9 | 291 | 610k | 376 |
+| Ocean Parade, storm | 666 | 1.5 | 1026 | 1412k | 376 |
 
-On the Windows machine of GitHub, also without a graphics card, a 960x540 window ran at 1.3 to 4.5 FPS. That says nothing about a PC with one.
-
-Software drawing is very slow by nature. The useful columns are draw calls, primitives and memory.
+## Shaders
+No pipeline was built while drawing at any place, so nothing of that kind should stutter after loading. The very first start prepares them: 225 s here with software drawing, 42 s from the second start on.
 
 ## In place
-Streaming of districts by distance, level of detail for meshes, occlusion culling, traffic and people only near the player, simple cars until a collision is near, shared lamp and vehicle meshes, dynamic resolution on phones.
+Streaming of districts by distance, level of detail, occlusion culling, traffic and people only near the player, simple cars until a collision is near, shared meshes and copies (MultiMesh), joined shadows, dynamic resolution (always on phones, optional elsewhere).
 
 ## Not measured
-Real GPU, loading time on a hard disk, battery and heat on a phone, High to Ultra presets.
+A real graphics card, a real phone, loading from a hard disk, battery, heat, High to Ultra for longer than a picture.
 
-To measure your computer, start the game with `-- --benchmark` and open `benchmark.json` in the user data folder.
+To measure your computer, start the game with `-- --benchmark` and open `benchmark.json` in the user data folder. `preset=0` to `preset=5`, `places=0,3` and `set=mirror:1,film:0` choose what is measured.

@@ -14,13 +14,16 @@ An original open-world game set in the fictional city of Vice Coast. Built with 
 | ![In a taxi](Documentation/screenshots/taxi.jpg) | ![Lucian Vale](Documentation/screenshots/vale.jpg) |
 | ![Inside a shop](Documentation/screenshots/shop_inside.jpg) | ![Fishing from the pier](Documentation/screenshots/fishing.jpg) |
 | ![Getting into the car](Documentation/screenshots/car_door.jpg) | ![Dashboard](Documentation/screenshots/dashboard.jpg) |
+| ![A wet night on Flamingo Avenue](Documentation/screenshots/wet_night.jpg) | ![A car with a history](Documentation/screenshots/old_car.jpg) |
 | ![Umbrellas in the rain](Documentation/screenshots/umbrellas.jpg) | ![The gate after the deal](Documentation/screenshots/gate.jpg) |
 | ![Arcade](Documentation/screenshots/arcade.jpg) | ![Water taxi](Documentation/screenshots/water_taxi.jpg) |
-| ![Crouching](Documentation/screenshots/crouch.jpg) | ![Indicators](Documentation/screenshots/indicators.jpg) |
+| ![Halcyon Clinic](Documentation/screenshots/clinic.jpg) | ![Coastline Motors](Documentation/screenshots/showroom.jpg) |
+| ![Harbour office](Documentation/screenshots/harbour_office.jpg) | ![Crouching](Documentation/screenshots/crouch.jpg) |
+| ![Indicators](Documentation/screenshots/indicators.jpg) | |
 
 These are unedited frames from the game.
 
-**Status: playable slice (0.7.0).** It has a small city of five districts, a bridge to the island Lantern Key, sixteen missions in three chapters, taxis, five vehicle types, two boats, eight buildings to walk into, fishing and living streets. It is not a finished AAA game; see [known issues](Documentation/KNOWN_ISSUES.md).
+**Status: playable slice (0.8.0).** It has a small city of five districts, a bridge to the island Lantern Key, eighteen missions and jobs in three chapters, taxis, five vehicle types, two boats, eleven buildings to walk into, fishing and living streets. It is not a finished AAA game; see [known issues](Documentation/KNOWN_ISSUES.md).
 
 ## Play
 Install Godot 4.8, then:
@@ -59,22 +62,25 @@ Keys and gamepad buttons can be changed in **Settings > Controls**, and prompts 
 
 **Fishing:** press the interact key at the end of the pier, on a dock or on the harbour quay. Press it again when the float goes under, then hold it to reel and let go when the line is tight. The Fish Market in Port Halcyon buys the catch.
 
-**Indoors:** Threadline, Papaya Juice, a hotel, the Moonlight Cinema with an arcade, the Lantern Bakery, Solaria Tower with its viewing deck, a warehouse and Kai's home have real rooms. Shops close at night.
+**Indoors:** Threadline, Papaya Juice, a hotel, the Moonlight Cinema with an arcade, the Lantern Bakery, Solaria Tower with its viewing deck, a warehouse, Halcyon Clinic, the car showroom Coastline Motors, the harbour office and Kai's home have real rooms. Shops close at night.
 
 Boats lie at the docks on the beach and on Lantern Key. They use the driving controls: brake is reverse, handbrake tightens a turn. Leave a boat anywhere, it stays there. Let go of the throttle next to a free berth and it comes alongside.
 
+**Test Drive and Parcel Run:** ask at the back wall of Coastline Motors for a timed lap in a Vireo GT, or at the counter of the harbour office for five parcels. The map marks every address; you choose the order. Both open after the first mission.
+
 **Water taxi:** after Across the Bay, Iris on Lantern Key has a job for anyone with a boat.
 
-Touch screens get an on-screen joystick and buttons that can be moved.
+Touch screens get an on-screen joystick and buttons that can be moved, one layout for walking and one for driving, in **Settings > Controls**.
 
 ## На български
-Играта има български интерфейс: **Settings > Display > Language**. Започни с Надя в кафенето Sol & Salt. Лодките са на кея на плажа, близо до кафенето: качваш се с **F**. Такси се вика от телефона, спринтът е на **Q**, а клавишите се сменят от **Настройки > Управление**. Ново в 0.7.0: аркадна игра в кино Moonlight, пекарна на острова и водно такси.
+Играта има български интерфейс: **Settings > Display > Language**. Започни с Надя в кафенето Sol & Salt. Лодките са на кея на плажа, близо до кафенето: качваш се с **F**. Такси се вика от телефона, спринтът е на **Q**, а клавишите се сменят от **Настройки > Управление**. Ново в 0.8.0: клиника, автосалон с тест драйв, пристанищен офис с прогноза за времето и куриерски обход с пет адреса.
 
 ## Documentation
 [Architecture](Documentation/ARCHITECTURE.md) ·
 [Building](Documentation/BUILDING.md) ·
 [Testing](Documentation/TESTING.md) ·
 [Test results](Documentation/TEST_RESULTS.md) ·
+[Testing on Android](Documentation/ANDROID_TESTING.md) ·
 [Performance](Documentation/PERFORMANCE_REPORT.md) ·
 [Audit](Documentation/FULL_AUDIT.md) ·
 [Bugs](Documentation/BUG_TRACKER.md) ·

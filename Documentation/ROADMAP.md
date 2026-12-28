@@ -10,6 +10,8 @@
 - [x] 7b. Story chapter 3 with a decision, taxis, passengers (0.5.0)
 - [x] 7d. Walk-in buildings, car doors, instruments, fishing, visible story consequences, ambulance (0.6.0)
 - [x] 7e. Reliability: real Windows and macOS machines, soak and picture checks, two more rooms, water taxi (0.7.0)
+- [x] 7f. Joined shadows, safe settings, emulator run, clinic, showroom, harbour office, two jobs (0.8.0)
+- [x] 7g. Film look: road reflections, light beams, lit signs and windows, worn cars, litter, grading (0.8.0)
 - [ ] 7c. Voice
 - [x] 8. New district: Port Halcyon
 - [x] 8b. Boats that can be driven, a bridge and the island Lantern Key (0.4.0)
