@@ -27,6 +27,9 @@ class Ped extends AnimatableBody3D:
 	var leg := 0
 	var brolly: Node3D          # carries an umbrella today
 	var bag: Node3D             # and later a shopping bag
+	var swerve := Vector3.ZERO  # around a post or a tree in the way
+	var swerve_t := 0.0
+	var look_t := 0.0
 var list: Array[Ped] = []
 var enabled := true
 var max_override := -1
@@ -123,7 +126,7 @@ func _tick(p: Ped, dt: float, P: Node3D) -> void:
 			if get_world_3d().direct_space_state.intersect_ray(ray).is_empty(): _step(p, p.global_position + p.dodge * 3.0, 5.2, dt)
 			if p.timer < 0.0:
 				p.state = p.get_meta("resume", "walk")
-				if p.state in ["chat", "stand"]: p.state = "walk"
+				if p.state in ["chat", "stand"]: _move_on(p)
 		"walk":
 			if _step(p, p.target, want, dt): _arrive(p)
 		"toshop":                      # leave the pavement and go in
@@ -197,8 +200,7 @@ func _tick(p: Ped, dt: float, P: Node3D) -> void:
 			p.human.play("talk")
 			p.timer -= dt
 			if dry: p.human.play("shelter")
-			if p.timer < 0.0 or (rainy and not dry):
-				p.state = "walk"
+			if p.timer < 0.0 or (rainy and not dry): _move_on(p)
 		"stand": p.human.play("shelter" if dry else p.get_meta("anim", "idle"))
 		"sit": p.human.play("sit")
 	# acknowledge the player on foot
@@ -243,21 +245,55 @@ func _step(p: Ped, to: Vector3, v: float, dt: float) -> bool:
 				if o == p: continue
 				var r: Vector3 = p.global_position - o.global_position
 				var l := r.length()
-				if l < 1.25 and l > 0.01: push += r / l * (1.25 - l) * 1.3
+				if l < 1.25 and l > 0.01:
+					push += r / l * (1.25 - l) * 1.3
+					if r.dot(dir) < 0.0: push += dir.cross(Vector3.UP) * (1.25 - l) * 0.9     # both keep right, so nobody stands nose to nose
 	if is_instance_valid(Game.player):
 		var r: Vector3 = p.global_position - Game.player.global_position
 		var l := r.length()
 		if l < 1.5 and l > 0.01: push += r / l * (1.5 - l) * 1.6 + dir.cross(Vector3.UP) * (1.5 - l) * 0.8
 	push.y = 0.0
+	if p.state in ["walk", "cross"]: _look_out(p, dir, minf(d.length(), 1.5), dt)
+	if p.swerve_t > 0.0:
+		p.swerve_t -= dt
+		push += p.swerve
 	dir = (dir + push).normalized()
 	p.cur = move_toward(p.cur, v, dt * 4.0)
 	var np := p.global_position + dir * p.cur * dt
+	if p.zone == "bridge": np.z = Key.BZ + signf(np.z - Key.BZ) * clampf(absf(np.z - Key.BZ), 7.1, 8.05)      # stays between kerb and rail
 	np.y = lerpf(np.y, City.ground_h(np), 1.0 - exp(-14.0 * dt))
 	p.global_position = np
 	_face(p, np + dir, dt)
 	if p.brolly and p.brolly.visible and p.cur > 0.15: p.human.play("brolly", clampf(p.cur / Human.NATURAL.walk, 0.5, 1.9))
 	else: p.human.locomote(p.cur)
 	return false
+
+## Looks ahead for posts, trees and walls a few times a second and walks around them on the free side.
+func _look_out(p: Ped, dir: Vector3, far: float, dt: float) -> void:
+	p.look_t -= dt
+	if p.look_t > 0.0: return
+	p.look_t = 0.2
+	var side := dir.cross(Vector3.UP)
+	var free := [INF, INF, INF]
+	for i in 3:            # middle, right, left
+		var a: Vector3 = p.global_position + Vector3.UP * 1.1 + side * [0.0, 0.34, -0.34][i]
+		var h := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a, a + dir * far, 1))
+		if h: free[i] = a.distance_to(h.position)
+	if minf(free[0], minf(free[1], free[2])) == INF: return
+	var s := 1.0 if free[1] > free[2] or (free[1] == free[2] and p.off <= 0.0) else -1.0
+	p.swerve = side * s * 1.4
+	p.swerve_t = 0.45
+
+## After a chat or a fright: people on the beach stay where they are, everybody else gets somewhere to go.
+func _move_on(p: Ped) -> void:
+	p.state = "walk"
+	match p.zone:
+		"beach":
+			p.state = "stand"
+			p.set_meta("anim", ["idle", "phone", "photo"].pick_random())
+		"street": p.target = corner_pos(p.block, p.corner, p.off)
+		"key": p.target = Key.corner(p.corner) + Vector3(p.off, 0, p.off)
+		_: _arrive(p)
 
 static func _cell(p: Vector3) -> Vector2i: return Vector2i(floori(p.x / 1.3), floori(p.z / 1.3))
 

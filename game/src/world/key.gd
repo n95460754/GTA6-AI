@@ -354,7 +354,7 @@ static func _streets(k: MeshKit, R: RandomNumberGenerator) -> void:
 static func _village(k: MeshKit, R: RandomNumberGenerator) -> void:
 	# shops look at the bridge, the park with the great lantern lies behind them
 	for q in 8:
-		var z := -174.0 + q * 18.5 + (18.5 if q > 3 else 0.0)
+		var z := BZ + (q - 3.5 + (0.569 if q > 3 else -0.569)) * 17.3          # the end walls stay clear of the pavement
 		City._shop(k, R, Vector3(488.0, 0.15, z), 14.0, 17.0, 1 + (q * 5) % 3, 1, SHOPS[q])
 	City._park(k, R, MID + Vector3.UP * 0.15)
 	City.ground(k, "pavement", Vector3(509.0, 0.185, BZ), 28, 5)

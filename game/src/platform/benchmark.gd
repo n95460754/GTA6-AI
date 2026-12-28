@@ -1,5 +1,5 @@
 extends Node
-## Built-in performance report: `ProjectVICE -- --benchmark [secs=8]`.
+## Built-in performance report: `ProjectVICE -- --benchmark [secs=8] [shots=<folder for pictures>]`.
 ## Visits fixed places, measures real frame times and writes user://benchmark.json.
 const PLACES := [
 	["Ocean Parade", Vector3(3, 0.2, 24), 1.571, 17.2, "Clear"],
@@ -14,8 +14,10 @@ const PLACES := [
 
 func _ready() -> void:
 	var secs := 8.0
+	var shots := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("secs="): secs = maxf(1.0, float(a.get_slice("=", 1)))
+		if a.begins_with("shots=") and DisplayServer.get_name() != "headless": shots = a.trim_prefix("shots=")
 	var main: Node = Game.main
 	while not main.ready_for_input: await get_tree().process_frame
 	Game.testing = true          # never touches the player's saves
@@ -53,11 +55,16 @@ func _ready() -> void:
 		var tail := 0.0
 		for i in worst: tail += ms[ms.size() - 1 - i]
 		var row := {"place": p[0], "frames": ms.size(), "avg_ms": snappedf(total / ms.size(), 0.01), "avg_fps": snappedf(1000.0 * ms.size() / total, 0.01), "low_1pct_fps": snappedf(1000.0 * worst / tail, 0.01),
-			"traffic": Game.world.traffic.cars.size(), "people": Game.world.peds.list.size(), "memory_mb": int(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576),
+			"traffic": Game.world.traffic.cars.size(), "people": Game.world.peds.list.size(), "memory_mb": int(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576) if OS.is_debug_build() else -1,     # not counted in release builds
+			
 			"draw_calls": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), "primitives": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
 			"video_mb": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576, "nodes": Performance.get_monitor(Performance.OBJECT_NODE_COUNT)}
 		out.places.append(row)
 		print("BENCH ", JSON.stringify(row))
+		if shots != "":
+			await RenderingServer.frame_post_draw
+			var err := get_viewport().get_texture().get_image().save_jpg("%s/%s.jpg" % [shots, p[0].to_snake_case().replace(",", "").replace(" ", "_")], 0.9)
+			if err != OK: print("BENCH picture not saved: ", error_string(err))
 	var f := FileAccess.open("user://benchmark.json", FileAccess.WRITE)
 	if f: f.store_string(JSON.stringify(out, "\t"))
 	print("BENCH report: ", ProjectSettings.globalize_path("user://benchmark.json"))

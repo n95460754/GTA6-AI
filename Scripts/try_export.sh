@@ -6,9 +6,11 @@ game="$1"; how="$2"
 mkdir -p run-logs
 log="$PWD/run-logs/$how.log"
 [ "$(uname -o 2>/dev/null)" = Msys ] && log="$(cygpath -m "$log")"
-args=(--log-file "$log"); [ "$how" = headless ] && args+=(--headless) || args+=(--resolution 640x360 --windowed)
+args=(--log-file "$log"); [ "$how" = headless ] && args+=(--headless) || args+=(--resolution 960x540 --windowed)
+extra=(); [ "$how" = window ] && extra=("shots=$PWD/run-logs") 
+[ "$(uname -o 2>/dev/null)" = Msys ] && [ "$how" = window ] && extra=("shots=$(cygpath -m "$PWD/run-logs")")
 code=0
-timeout 900 "$game" "${args[@]}" -- --benchmark secs=1 >"run-logs/$how.out" 2>&1 || code=$?
+timeout 900 "$game" "${args[@]}" -- --benchmark secs=1 ${extra[@]+"${extra[@]}"} >"run-logs/$how.out" 2>&1 || code=$?
 cat "$log" 2>/dev/null | grep -vE '^\s*$' | head -60
 echo "exit code $code"
 [ $code = 0 ] || { tail -20 "run-logs/$how.out"; exit 1; }

@@ -56,7 +56,7 @@ jobs:
       - name: Install Godot
         run: |
           curl -fsSLO "$BASE/Godot_v${GODOT_VERSION}_win64.exe.zip"
-          unzip -q "Godot_v${GODOT_VERSION}_win64.exe.zip" -d godot
+          7z x -y -ogodot "Godot_v${GODOT_VERSION}_win64.exe.zip" >/dev/null
           echo "GODOT=$PWD/godot/Godot_v${GODOT_VERSION}_win64_console.exe" >> "$GITHUB_ENV"
       - name: Import and compile
         run: source Scripts/lib.sh; need_godot; import_assets
