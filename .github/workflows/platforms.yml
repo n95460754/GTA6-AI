@@ -68,7 +68,7 @@ jobs:
       - name: Tests, the rest
         run: SKIP_IMPORT=1 Scripts/test.sh i j k l
       - name: Tests, new in 0.7.0
-        run: SKIP_IMPORT=1 Scripts/test.sh m n o
+        run: SKIP_IMPORT=1 Scripts/test.sh m n o p
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: windows-logs, path: run-logs, if-no-files-found: ignore }
@@ -109,7 +109,7 @@ jobs:
       - name: Tests, second half
         run: SKIP_IMPORT=1 Scripts/test.sh g h i j k l
       - name: Tests, new in 0.7.0
-        run: SKIP_IMPORT=1 Scripts/test.sh m n o
+        run: SKIP_IMPORT=1 Scripts/test.sh m n o p
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "logs-${{ matrix.machine }}", path: run-logs, if-no-files-found: ignore }
