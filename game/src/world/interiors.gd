@@ -1,11 +1,13 @@
 class_name Interiors
 extends Node3D
-## Buildings people can walk into: shop, juice bar, hotel lobby, tower lobby with a viewing deck, warehouse and Kai's home.
+## Buildings people can walk into: shop, juice bar, hotel lobby, tower lobby with a viewing deck, warehouse,
+## the arcade of the Moonlight Cinema, the Lantern Bakery and Kai's home.
 ## The static half cuts the rooms into the city while it is generated (worker thread, see City and Port).
 ## The other half runs them: sliding doors, lamps, staff, visitors and what can be done inside.
 const T := 0.3                 ## wall thickness
 const WARM := Color(1.0, 0.86, 0.68)
-const HOURS := {"clothes": [9.0, 22.0], "juice": [7.0, 23.0], "hotel": [0.0, 24.0], "lobby": [7.0, 23.0], "warehouse": [0.0, 24.0], "home": [0.0, 24.0]}
+const HOURS := {"clothes": [9.0, 22.0], "juice": [7.0, 23.0], "hotel": [0.0, 24.0], "lobby": [7.0, 23.0], "warehouse": [0.0, 24.0], "home": [0.0, 24.0], "arcade": [10.0, 24.0], "bakery": [6.0, 20.0]}
+const WALLS := {"arcade": Color(0.30, 0.20, 0.42), "bakery": Color(0.96, 0.84, 0.66)}
 var here := {}                 ## the room the player stands in
 var rooms: Array = []
 
@@ -69,7 +71,7 @@ static func shopfront(k: MeshKit, kind: String, xf: Transform3D, w: float, d: fl
 	var b := bay(w)
 	var s := gh - 0.95
 	var holes := [[-w / 2 + T, b[0], 0.45, s], [b[0], b[0] + b[1], 0.0, s], [b[0] + b[1], w / 2 - T, 0.45, s]]
-	room(k, kind, xf, w, d, gh - 0.35, top, [b[0] + 0.05, b[1] - 0.1, 2.42], holes)
+	room(k, kind, xf, w, d, gh - 0.35, top, [b[0] + 0.05, b[1] - 0.1, 2.42], holes, "in_tiles", "in_wall", Color.WHITE, WALLS.get(kind, Color(0.94, 0.92, 0.88)))
 
 static func _plant(k: MeshKit, p: Vector3, s := 1.3) -> void:
 	k.prop("potted_plant_02", p, p.x * 3.0 + p.z, s)
@@ -302,6 +304,104 @@ static func _fit_home(k: MeshKit, o: Dictionary, a: float, b: float) -> void:
 	for p in [Vector3(-a + 2.4, h, -b + 2.6), Vector3(a - 3.0, h, -b + 2.8), Vector3(a - 3.0, h, b - 3.0), Vector3(-a + 2.6, h, b - 2.6)]: _panel(k, o, p, Vector3(0.6, 0, 0.6), 1.3, 6.5)
 	o.acts = [["Sleep until morning", bed + Vector3(1.6, 0, 0.3), 1.5], ["Change clothes", Vector3(-a + 3.9, 0, -b + 1.5), 1.2]]
 
+## Foyer of the Moonlight Cinema: popcorn on the left, a row of arcade machines on the right.
+static func _fit_arcade(k: MeshKit, o: Dictionary, a: float, b: float) -> void:
+	var h: float = o.h
+	k.wall("fabric", Vector3(-a, 0.024, b), Vector3.RIGHT, Vector3.FORWARD, a * 2, b * 2, Color(0.16, 0.07, 0.22))
+	var R := RandomNumberGenerator.new()
+	R.seed = 1984
+	for q in 46:                        # confetti pattern of the carpet
+		k.box("neon", Vector3(R.randf_range(-a + 0.4, a - 0.4), 0.03, R.randf_range(-b + 0.4, b - 0.4)), Vector3(R.randf_range(0.10, 0.34), 0.006, R.randf_range(0.05, 0.12)), Color.from_hsv(R.randf(), 0.7, 0.35))
+	_counter(k, Vector3(-a + 4.2, 0, -b + 2.3), Vector3(5.6, 1.08, 0.8), Color(0.45, 0.08, 0.12), Color(0.95, 0.80, 0.45))
+	k.sign_at("Popcorn", Vector3(-a + 4.2, 2.75, -b + 0.12), 0.0, 0.6, Color(1.0, 0.82, 0.36), true)
+	thing(k, "in_steel", Vector3(-a + 2.6, 1.45, -b + 2.3), Vector3(0.9, 0.7, 0.6), Color(0.75, 0.12, 0.12), false)          # popper
+	k.box("neon", Vector3(-a + 2.6, 1.5, -b + 2.62), Vector3(0.74, 0.42, 0.02), Color(1.0, 0.82, 0.42) * 0.7, true)
+	for q in 5:
+		var x := -a + 3.7 + q * 0.42
+		k.box("paint", Vector3(x, 1.24, -b + 2.3), Vector3(0.20, 0.26, 0.20), Color(0.92, 0.90, 0.86) if q % 2 else Color(0.82, 0.14, 0.14))
+		k.box("paint", Vector3(x, 1.40, -b + 2.3), Vector3(0.18, 0.08, 0.18), Color(1.0, 0.92, 0.62))
+	thing(k, "in_steel", Vector3(-a + 4.2, 0.45, -b + 0.5), Vector3(5.0, 0.9, 0.6), Color(0.5, 0.5, 0.53))
+	for q in 11:                        # cabinets with a lit screen and marquee: a row on the wall, a double row on the floor
+		var wall := q < 5
+		k.xf = o.xf * (Transform3D(Basis.IDENTITY, Vector3(a - 1.5 - q * 1.5, 0, -b + 0.75)) if wall else Transform3D(Basis(Vector3.UP, PI if q % 2 else 0.0), Vector3(1.6 + ((q - 5) / 2) * 1.5, 0, 0.9 + (-0.5 if q % 2 else 0.5))))
+		var c := Vector3.ZERO
+		var col: Color = [Color(0.06, 0.34, 0.40), Color(0.42, 0.10, 0.34)][(q if wall else (q - 5) / 2) % 2]
+		thing(k, "paint", c + Vector3(0, 0.50, 0), Vector3(0.95, 1.0, 1.0), col)
+		k.box("paint", c + Vector3(0, 1.46, -0.16), Vector3(0.95, 0.94, 0.62), col * 0.8)
+		k.solid(c + Vector3(0, 1.5, -0.16), Vector3(0.95, 1.0, 0.62))
+		k.box("metal_dark", c + Vector3(0, 1.03, 0.22), Vector3(0.90, 0.05, 0.52), Color(0.05, 0.05, 0.07), true)
+		k.box("neon", c + Vector3(0, 1.48, 0.16), Vector3(0.74, 0.62, 0.02), Color(0.05, 0.36, 0.46) * 0.9, true)
+		for w in 4: k.box("neon", c + Vector3(-0.26 + (w * 5 + q * 3) % 7 * 0.085, 1.28 + w * 0.12, 0.175), Vector3(0.07, 0.07, 0.01), Color(1.0, 0.62, 0.20), true)
+		k.box("neon", c + Vector3(0, 1.38 - 0.13, 0.18), Vector3(0.10, 0.07, 0.01), Color(0.5, 1.0, 0.9), true)
+		k.box("neon", c + Vector3(0, 2.05, 0.08), Vector3(0.95, 0.24, 0.10), Color(1.0, 0.55, 0.20) * 0.45, true)
+		k.sign_at("Lantern Run", c + Vector3(0, 2.05, 0.145), 0.0, 0.15, Color(1.0, 0.95, 0.80))
+		k.box("in_steel", c + Vector3(-0.2, 1.12, 0.28), Vector3(0.03, 0.14, 0.03), Color(0.7, 0.7, 0.7))
+		k.box("paint", c + Vector3(-0.2, 1.20, 0.28), Vector3(0.07, 0.07, 0.07), Color(0.9, 0.12, 0.10))
+		for w in 2: k.box("neon", c + Vector3(0.12 + w * 0.14, 1.065, 0.30), Vector3(0.07, 0.03, 0.07), [Color(1.0, 0.8, 0.2), Color(0.3, 1.0, 0.6)][w] * 0.6, true)
+	k.xf = o.xf
+	for q in 6:                         # rope in front of the counter and a prize shelf behind the machines
+		var p := Vector3(-a + 1.8 + q * 1.0, 0, -b + 4.9)
+		if q in [2, 3]: continue
+		k.box("in_steel", p + Vector3.UP * 0.46, Vector3(0.05, 0.92, 0.05), Color(0.85, 0.68, 0.32))
+		k.box("in_steel", p + Vector3.UP * 0.02, Vector3(0.30, 0.04, 0.30), Color(0.85, 0.68, 0.32))
+		k.solid(p + Vector3.UP * 0.46, Vector3(0.12, 0.92, 0.12))
+		if q in [0, 4]: k.box("fabric", p + Vector3(0.5, 0.78, 0), Vector3(1.0, 0.05, 0.05), Color(0.62, 0.10, 0.16), true)
+	for z in [-b + 1.8, 1.0]: _picture(k, Vector3(a - 0.05, 1.9, z + 1.2), Vector3.LEFT, 1.3, 1.9, 300 + int(z * 3.0))
+	for z in [-0.4, 2.6]: _picture(k, Vector3(-a + 0.05, 1.9, z), Vector3.RIGHT, 1.3, 1.9, 340 + int(z * 3.0))
+	_sofa(k, Vector3(-a + 1.0, 0, 1.2), PI / 2, 2.6, Color(0.62, 0.12, 0.18))
+	_sofa(k, Vector3(a - 1.0, 0, 3.4), -PI / 2, 2.6, Color(0.62, 0.12, 0.18))
+	for x in [-a + 0.8, a - 0.8]: _plant(k, Vector3(x, 0, b - 0.8))
+	for s in [-1.0, 1.0]: k.box("neon", Vector3(0, h - 0.12, s * (b - 0.1)), Vector3(a * 1.9, 0.05, 0.05), Color(0.95, 0.25, 0.65) * 0.8, true)
+	for x in [-a * 0.55, 0.0]: for z in [-2.6, 3.0]: _panel(k, o, Vector3(x, h, z), Vector3(1.0, 0, 1.0), 1.3, 8.0, Color(1.0, 0.78, 0.62))
+	for z in [-3.0, 3.0]: _panel(k, o, Vector3(a * 0.6, h, z), Vector3(1.0, 0, 1.0), 1.2, 8.0, Color(0.75, 0.62, 1.0))
+	o.staff = [["ped05", Vector3(-a + 4.4, 0, -b + 1.3), PI]]
+	o.spots = [Vector3(o.door, 0, b - 2.0), Vector3(0.6, 0, 0.8), Vector3(-a + 4.6, 0, -b + 4.0), Vector3(3.0, 0, -2.6)]
+	o.acts = [["Play Lantern Run", Vector3(a - 4.5, 0, -b + 2.1), 3.4], ["Play Lantern Run", Vector3(3.1, 0, 2.4), 2.2], ["Buy popcorn ($4)", Vector3(-a + 4.2, 0, -b + 3.5), 2.4]]
+
+## The Lantern Bakery on Lantern Key.
+static func _fit_bakery(k: MeshKit, o: Dictionary, a: float, b: float) -> void:
+	var h: float = o.h
+	k.wall("in_wood", Vector3(-a, 0.024, b), Vector3.RIGHT, Vector3.FORWARD, a * 2, b * 2, Color(0.86, 0.70, 0.52))
+	k.box("in_tiles", Vector3(0, 1.3, -b + 0.03), Vector3(a * 2, 2.6, 0.05), Color(0.94, 0.95, 0.92))
+	var R := RandomNumberGenerator.new()
+	R.seed = 62
+	_counter(k, Vector3(-0.8, 0, -b + 2.6), Vector3(7.6, 1.02, 0.85), Color(0.30, 0.46, 0.44), Color(0.93, 0.88, 0.78))
+	k.box("glass_rail", Vector3(-0.8, 1.27, -b + 2.98), Vector3(7.4, 0.44, 0.02))
+	for q in 22:                        # rolls and buns behind the glass
+		var c := Vector3(-4.2 + (q % 11) * 0.68, 1.10, -b + 2.45 + (q / 11) * 0.30)
+		var s := R.randf_range(0.20, 0.30)
+		k.box("fabric", c, Vector3(s * 1.4, 0.13, s * 0.8), Color(0.80, 0.50, 0.22) * R.randf_range(0.85, 1.12), true)
+		k.box("fabric", c + Vector3.UP * 0.07, Vector3(s * 1.0, 0.06, s * 0.55), Color(0.90, 0.64, 0.32) * R.randf_range(0.9, 1.08), true)
+	for lv in 3:                        # shelves with loaves
+		k.box("in_wood", Vector3(-1.0, 1.15 + lv * 0.55, -b + 0.32), Vector3(8.4, 0.05, 0.5), Color(0.55, 0.38, 0.24), true)
+		for q in 13:
+			if R.randf() < 0.12: continue
+			var c := Vector3(-4.9 + q * 0.65, 1.28 + lv * 0.55, -b + 0.34)
+			var L := R.randf_range(0.36, 0.54)
+			k.box("fabric", c, Vector3(L, 0.17, 0.26), Color(0.70, 0.42, 0.18) * R.randf_range(0.8, 1.15))
+			for w in 3: k.box("paint", c + Vector3((w - 1) * L * 0.28, 0.09, 0), Vector3(0.03, 0.012, 0.18), Color(0.96, 0.86, 0.66))
+	thing(k, "in_steel", Vector3(a - 1.3, 1.0, -b + 0.75), Vector3(2.0, 2.0, 1.1), Color(0.58, 0.58, 0.60))          # oven
+	for y in [0.62, 1.32]:
+		k.box("metal_dark", Vector3(a - 1.3, y, -b + 1.32), Vector3(1.6, 0.5, 0.03), Color(0.06, 0.05, 0.05), true)
+		k.box("neon", Vector3(a - 1.3, y - 0.05, -b + 1.345), Vector3(1.3, 0.26, 0.01), Color(1.0, 0.42, 0.12) * 0.55, true)
+		k.box("in_steel", Vector3(a - 1.3, y + 0.21, -b + 1.38), Vector3(1.4, 0.04, 0.05), Color(0.75, 0.75, 0.76), true)
+	k.sign_at("Lantern Bakery", Vector3(-1.0, 3.12, -b + 0.12), 0.0, 0.46, Color(1.0, 0.72, 0.36), true)
+	for p in [Vector3(-a + 1.5, 0, 0.8), Vector3(-a + 1.5, 0, 4.4), Vector3(a - 1.5, 0, 0.8), Vector3(a - 1.5, 0, 4.2)]:
+		if absf(p.x - o.door) < 1.8 and p.z > 2.0: continue
+		k.prop("outdoor_table_chair_set_01", p + Vector3.UP * 0.02, p.x * 0.7 + p.z)
+		k.solid(p + Vector3.UP * 0.4, Vector3(0.7, 0.8, 0.7))
+	for q in 5:                         # paper lanterns, the pride of the island
+		var c := Vector3(-a + 2.0 + q * (a * 2 - 4.0) / 4.0, h - 0.62 - (q % 2) * 0.16, 1.6)
+		k.box("metal_dark", Vector3(c.x, (c.y + h) / 2 + 0.1, c.z), Vector3(0.015, h - c.y - 0.2, 0.015), Color(0.1, 0.08, 0.06), true)
+		Key._lantern(k, c, 0.34, Key.GLOW[q % Key.GLOW.size()])
+	_picture(k, Vector3(-a + 0.05, 1.85, 2.6), Vector3.RIGHT, 1.8, 1.1, 410)
+	_picture(k, Vector3(a - 0.05, 1.85, 2.4), Vector3.LEFT, 1.8, 1.1, 411)
+	_plant(k, Vector3(-a + 0.7, 0, b - 0.7))
+	for x in [-4.2, 3.6]: for z in [-3.4, 2.4]: _panel(k, o, Vector3(x, h, z), Vector3(1.0, 0, 0.5), 1.5, 8.0, Color(1.0, 0.80, 0.56))
+	o.staff = [["ped08", Vector3(-0.6, 0, -b + 1.6), PI]]
+	o.spots = [Vector3(o.door, 0, b - 2.0), Vector3(o.door, 0, 0.6), Vector3(0.4, 0, -b + 4.3), Vector3(-2.0, 0, -b + 4.3)]
+	o.acts = [["Buy a warm lantern bun ($6)", Vector3(-0.6, 0, -b + 3.8), 2.4]]
+
 ## Street side of Kai's home: wall, picture window and the door opening.
 static func home_front(k: MeshKit, xf: Transform3D, w: float, d: float, h: float, top: float, col: Color) -> void:
 	var dx := -w / 2 + 4.7
@@ -322,6 +422,8 @@ static func home_front(k: MeshKit, xf: Transform3D, w: float, d: float, h: float
 	room(k, "home", xf, w, d, h, top, [dx, 1.6, 2.28], holes, "in_wood")
 
 # ---------------------------------------------------------------- running
+
+func _exit_tree() -> void: Audio.room(0.0)
 
 func setup(list: Array) -> void:
 	rooms = list
@@ -391,6 +493,7 @@ func _physics_process(dt: float) -> void:
 	if now != here:
 		if not now.is_empty() and now.glass and now.kind != "home": Audio.ui("chime", -14.0)
 		here = now
+		Audio.room(0.0 if now.is_empty() else now.w * now.d * now.h, now.get("kind", "") in ["clothes", "home"])
 	for r in rooms:
 		var far: float = P.global_position.distance_to(r.centre)
 		var on: bool = far < 48.0 or (r.on and far < 62.0)
@@ -450,9 +553,18 @@ func _act(what: String) -> void:
 				Game.player.stamina = 100.0
 				Game.clock = fposmod(Game.clock + 0.25, 24.0)
 				Game.toast.emit("Energy restored")
+		"Play Lantern Run": Game.hud.open_arcade()
+		"Buy popcorn ($4)": _eat(4, 25.0)
+		"Buy a warm lantern bun ($6)": _eat(6, 45.0)
 		"Take a room until morning ($40)": if Game.pay(-40): _sleep()
 		"Sleep until morning": _sleep()
 		"Take the lift to the viewing deck": _lift(deck() + Vector3.UP * 0.05, -PI / 2, "Viewing deck, 192 metres up")
+
+func _eat(price: int, gives: float) -> void:
+	if Game.energy > 98.0: Game.toast.emit("You are already full of energy")
+	elif Game.pay(-price):
+		Game.energy = minf(100.0, Game.energy + gives)
+		Game.toast.emit("That tasted good")
 
 func _sleep() -> void:
 	if Game.clock > 7.5: Game.day += 1

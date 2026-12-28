@@ -509,7 +509,7 @@ static func _parking(k: MeshKit, R: RandomNumberGenerator, c: Vector3, w: float,
 
 static func _boutique_block(k: MeshKit, R: RandomNumberGenerator, x0: float, z0: float, x1: float, z1: float) -> void:
 	_shop(k, R, Vector3(x1 - 5.5 - 8, 0.15, 60), 16, 20, 1, 0, "Threadline", "clothes")
-	_shop(k, R, Vector3(x1 - 5.5 - 8, 0.15, 28), 16, 24, 2, 0, "Moonlight Cinema")
+	_shop(k, R, Vector3(x1 - 5.5 - 8, 0.15, 28), 16, 24, 2, 0, "Moonlight Cinema", "arcade")
 	_shop(k, R, Vector3(x1 - 5.5 - 8, 0.15, 82), 16, 14, 0, 0, "Papaya Juice", "juice")
 	for q in 4: _shop(k, R, Vector3(x0 + 13.5, 0.15, 21 + q * 19.0), 16, 18, R.randi_range(0, 3), 1)
 	tower(k, Vector3((x0 + x1) / 2, 0.15, 50), 22, 30, 38, "e", Color.WHITE, 0.4)
@@ -538,7 +538,7 @@ static func _garage_block(k: MeshKit, R: RandomNumberGenerator, x0: float, z0: f
 	k.lamps.append(b + Vector3(0, 3.8, 0))
 	k.lamps.append(g + Vector3(2, 4.2, 6))
 	_shop(k, R, Vector3(x1 - 13.5, 0.15, z0 + 15), 16, 17, 2, 0)
-	_shop(k, R, Vector3(x1 - 13.5, 0.15, z1 - 13), 16, 14, 1, 0)
+	_shop(k, R, Vector3(x1 - 13.5, 0.15, g.z - 26.5), 16, 14, 1, 0)      # south of the garage, not in its third bay
 	for q in 4: _shop(k, R, Vector3(x0 + 13.5, 0.15, z0 + 14 + q * 19.0), 16, 18, R.randi_range(0, 3), 1)
 	_parking(k, R, Vector3(x0 + 32, 0.15, (z0 + z1) / 2), 18, 60)
 

@@ -201,5 +201,10 @@
       ["Nadia", "Iris's side?"],
       ["Kai", "The far one. I asked."],
       ["Nadia", "You did what you could with the cards you had. I'll tell her. Sit down, you look like you need cake."]]}
+  ]},
+"water_taxi": {"title": "Water Taxi", "giver": "iris", "pos": [446.0, 0.15, -52.0], "yaw": 90, "reward": 70, "needs": ["across_the_bay"], "repeat": true, "desc": "Lantern Key has no bus. Take two people across the bay in any boat, one each way. Quick and gentle earns tips.", "optional": [{"type": "no_damage", "min": 85, "text": "Keep the boat above 85%", "reward": 40}],
+  "objectives": [
+    {"type": "talk", "npc": "iris", "pos": [446.0, 0.15, -52.0], "text": "Talk to Iris", "lines": [["Iris", "The last ferry stopped in the year the bridge opened. Some people still hate the bridge."], ["Kai", "And I still have a boat. Sort of."], ["Iris", "One wants to go over, one wants to come home. Stop beside the dock and let the ropes do the rest."]]},
+    {"type": "fare", "boat": true, "count": 2, "pace": 8.0, "text": "Bring the boat next to your passenger", "drive": "Take your passenger to the other dock"}
   ]}
 }

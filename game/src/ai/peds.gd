@@ -183,7 +183,7 @@ func _tick(p: Ped, dt: float, P: Node3D) -> void:
 		"leave":
 			if _step(p, p.target, p.speed, dt):
 				p.state = "walk"
-				p.target = corner_pos(p.block, p.corner, p.off)
+				p.target = Key.corner(p.corner) + Vector3(p.off, 0, p.off) if p.zone == "key" else corner_pos(p.block, p.corner, p.off)
 		"wait":
 			p.human.play("shelter" if dry else ("phone" if p.mood == "busy" else "idle"))
 			_face(p, p.target, dt)
@@ -386,7 +386,9 @@ func _arrive(p: Ped) -> void:
 			p.target = Vector3(436.0 if p.ring > 0 else 14.0, 0, p.global_position.z)
 		"key":
 			p.corner = posmod(p.corner + p.ring, 4)
+			var from := p.global_position
 			p.target = Key.corner(p.corner) + Vector3(p.off, 0, p.off)
+			if randf() < 0.35: visit(p, from)
 		"pier":
 			p.ring = -p.ring
 			p.target = Vector3(122 if p.ring > 0 else 12, 0.35, City.PIER_Z + randf_range(-2.4, 1.0))
@@ -428,9 +430,13 @@ func browse(r: Dictionary, nth := 0) -> Ped:
 	p.zone = "street"
 	p.door = [gate, out, r.spots.map(func(q: Vector3) -> Vector3: return r.xf * q)]
 	p.lane = gate + out * 3.2
+	if gate.x > 330.0:           # a shop on Lantern Key: they go on along the ring road
+		p.zone = "key"
+		p.corner = 0
+		for c in 4: if Key.corner(c).distance_to(gate) < Key.corner(p.corner).distance_to(gate): p.corner = c
 	var n := City.nearest_node(gate)
 	var best := INF
-	for bx in [n.x - 1, n.x]:
+	for bx in ([] if p.zone == "key" else [n.x - 1, n.x]):
 		for bz in [n.y - 1, n.y]:
 			if bx < 0 or bx > 3 or bz < 0 or bz > City.NJ - 2: continue
 			for c in 4:

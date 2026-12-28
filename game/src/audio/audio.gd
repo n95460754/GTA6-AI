@@ -20,6 +20,8 @@ func _ready() -> void:
 	var lp := AudioEffectLowPassFilter.new()
 	lp.cutoff_hz = 20000
 	AudioServer.add_bus_effect(AudioServer.get_bus_index("Ambient"), lp)
+	AudioServer.add_bus_effect(AudioServer.get_bus_index("SFX"), AudioEffectReverb.new())
+	room(0.0)
 	music.bus = "Music"
 	add_child(music)
 	for n in ["ocean", "wind", "rain", "city", "crowd", "room"]:
@@ -113,3 +115,30 @@ func release() -> void:
 			p.stop()
 			p.stream = null
 	_cache.clear()
+
+## The mixer lets go of stopped sounds on its own thread, a few buffers after the scene did.
+## Waits for a number of finished mixes instead of a fixed time, so that a slow or busy computer gets as long as it needs.
+func settled(mixes := 6, limit_ms := 1500) -> int:
+	var t0 := Time.get_ticks_msec()
+	var n := 0
+	var last := AudioServer.get_time_since_last_mix()
+	while Time.get_ticks_msec() - t0 < limit_ms and (n < mixes or Time.get_ticks_msec() - t0 < 150):
+		await get_tree().process_frame
+		var now := AudioServer.get_time_since_last_mix()
+		if now < last: n += 1
+		last = now
+	return n
+
+## Echo of a room: longer and stronger the larger and barer it is. 0 cubic metres is the open air.
+func room(volume: float, soft := false) -> void:
+	var bus := AudioServer.get_bus_index("SFX")
+	var on := volume > 1.0
+	AudioServer.set_bus_effect_enabled(bus, 0, on)
+	if not on: return
+	var r: AudioEffectReverb = AudioServer.get_bus_effect(bus, 0)
+	var big := clampf(log(volume / 60.0) / log(150.0), 0.0, 1.0)
+	r.room_size = lerpf(0.25, 0.92, big)
+	r.damping = 0.85 if soft else 0.35
+	r.wet = lerpf(0.10, 0.30, big) * (0.6 if soft else 1.0)
+	r.dry = 1.0
+	r.hipass = 0.15

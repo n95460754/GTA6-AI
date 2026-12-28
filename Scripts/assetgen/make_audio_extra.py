@@ -28,3 +28,12 @@ d = 7.0; q = t(d); x = f(N(d), 60, 420) * .7 + f(N(d), 900, 2600) * .05 + .10 * 
 x += f(N(d), 300, 1100) * .22 * np.clip(f(N(d), None, 3.0) * 60, 0, 1); save("room", loop(x, 1.0), .5)
 # door bell of a shop
 q = t(1.3); save("chime", sum(a * np.sin(2 * np.pi * h * q) * np.exp(-q * e) for h, a, e in ((1318, 1, 4), (2637, .4, 7), (3950, .2, 11))) + .8 * np.where(q > .22, np.sin(2 * np.pi * 1046 * q) * np.exp(-(q - .22) * 4), 0), .5)
+
+# 0.7.0: steps on planks and on wet ground. Own random seed, the sounds above stay identical.
+rng = np.random.default_rng(70)
+for i in range(4):
+    q = t(.20); fr = 148 + i * 17
+    x = f(N(.20), 300, 2600) * np.exp(-q * 60) * .55 + np.sin(2 * np.pi * fr * q) * np.exp(-q * 30) + .45 * np.sin(2 * np.pi * fr * 2.32 * q) * np.exp(-q * 44)
+    save(f"wood_{i}", x, .5)
+for i in range(2):
+    q = t(.24); save(f"puddle_{i}", f(N(.24), 1500 + i * 400, 8000) * np.exp(-((q - .05) / .045) ** 2) + .3 * f(N(.24), 700, 3000) * np.exp(-((q - .11) / .05) ** 2), .4)

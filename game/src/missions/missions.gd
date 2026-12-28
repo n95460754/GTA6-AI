@@ -563,7 +563,12 @@ func choose(id: String) -> void:
 func replays() -> Array:
 	return DATA.keys().filter(func(id: String) -> bool: return Game.done.has(id) and not DATA[id].get("repeat", false))
 
-static func _can_drive(P: Player) -> bool: return P.vehicle != null and not P.vehicle is Boat and P.vehicle.can_carry()
+static func _can_drive(P: Player, boat := false) -> bool: return P.vehicle != null and P.vehicle is Boat == boat and P.vehicle.can_carry()
+
+## Where passengers of the water taxi wait and get off: near the end of both docks.
+static func landing(q: int) -> Array:
+	var d: Dictionary = Key.DOCKS[posmod(q, Key.DOCKS.size())]
+	return [d.b - signf(d.b - d.a) * 6.5, Key.DOCK_Y + 0.02, d.z]
 
 func _drop_rider() -> void:
 	if is_instance_valid(rider):
@@ -588,6 +593,10 @@ func _next_fare(o: Dictionary) -> void:
 		if o.has("from"):
 			state.from = o.from
 			state.to = o.to
+		elif o.get("boat", false):       # there and back, the first one waits on the island
+			state.from = landing(int(state.at) + 1)
+			state.to = landing(int(state.at))
+			state.who = "ped0%d" % randi_range(1, 9)
 		else:
 			var P: Vector3 = Game.player.global_position
 			for q in 60:
@@ -615,13 +624,14 @@ func _fare(o: Dictionary, P: Player, dt: float) -> void:
 	if state.get("boarding", false): return
 	if not state.aboard:
 		target = v3(state.from)
-		var here := _can_drive(P) and _flat(P.vehicle.global_position, target) < 8.0 and P.vehicle.linear_velocity.length() < 1.0
+		var here := _can_drive(P, o.get("boat", false)) and _flat(P.vehicle.global_position, target) < 8.0 and P.vehicle.linear_velocity.length() < (1.5 if o.get("boat", false) else 1.0)
 		state.stop = state.stop + dt if here else 0.0
 		if state.stop > 0.4: _pick_up(o, P.vehicle)
 		return
 	var car := rider.get_parent() as Vehicle
+	var ferry := car is Boat
 	if car == null or car.health <= 0.0 or car.in_water:
-		fail("The car is out of action")
+		fail("The boat is out of action" if ferry else "The car is out of action")
 		return
 	if state.has("left_t"):
 		state.left_t -= dt
@@ -629,10 +639,11 @@ func _fare(o: Dictionary, P: Player, dt: float) -> void:
 			fail("Your passenger ran out of patience")
 			return
 	target = v3(state.to) if P.vehicle == car else car.global_position
-	state.stop = state.stop + dt if P.vehicle == car and _flat(car.global_position, target) < 9.0 and car.linear_velocity.length() < 1.0 else 0.0
+	state.stop = state.stop + dt if P.vehicle == car and _flat(car.global_position, target) < 9.0 and car.linear_velocity.length() < (1.5 if ferry else 1.0) else 0.0
 	if state.stop < 0.5: return
-	var h := car.let_out(self, P.beside(car, 1.0))
-	Audio.at("door", h.global_position)
+	var h := car.let_out(self, car.global_transform * (Vehicle.beside_driver(car.seat.position) - Vector3(0, 0.45, 0)) if ferry else P.beside(car, 1.0))
+	if ferry: h.create_tween().tween_property(h, "global_position", v3(state.to), 0.9)       # one long step onto the dock
+	else: Audio.at("door", h.global_position)
 	h.play("wave")
 	rider = null
 	get_tree().create_timer(4.0).timeout.connect(func() -> void: if is_instance_valid(h): h.queue_free())
@@ -653,7 +664,8 @@ func _pick_up(o: Dictionary, car: Vehicle) -> void:
 	var at := h.global_position
 	h.locomote(2.6)
 	var tw := h.create_tween()
-	for p in Player.door_path(car, at, 1.0):
+	var ferry := car is Boat
+	for p in ([car.global_transform * (Vehicle.beside_driver(car.seat.position) - Vector3(0, 0.45, 0))] if ferry else Player.door_path(car, at, 1.0)):
 		var d: Vector3 = p - at
 		if d.length() > 0.05:
 			tw.tween_callback(func() -> void: h.rotation.y = atan2(-d.x, -d.z))
@@ -664,16 +676,16 @@ func _pick_up(o: Dictionary, car: Vehicle) -> void:
 	if not is_inside_tree() or run != _run or not is_instance_valid(h): return
 	state.boarding = false
 	state.stop = 0.0
-	if not is_instance_valid(car) or not car.can_carry() or _flat(car.global_position, h.global_position) > 3.4:      # driven off without them
+	if not is_instance_valid(car) or not car.can_carry() or _flat(car.global_position, h.global_position) > (5.0 if ferry else 3.4):      # driven off without them
 		h.play("wave")
 		h.global_position = v3(state.from)
 		return
-	Audio.at("door", h.global_position)
+	if not ferry: Audio.at("door", h.global_position)
 	car.take_passenger(h)
 	state.aboard = true
 	if o.has("pace"):
-		var L := 0.0
-		var r := City.route(v3(state.from), v3(state.to))
+		var L := _flat(v3(state.from), v3(state.to)) if ferry else 0.0
+		var r := PackedVector3Array() if ferry else PackedVector3Array(City.route(v3(state.from), v3(state.to)))
 		for q in range(1, r.size()): L += r[q].distance_to(r[q - 1])
 		state.left_t = L / float(o.pace) + 30.0
 	target = v3(state.to)
@@ -784,8 +796,8 @@ func hud_text() -> String:
 		"fare":
 			if state.get("aboard", false):
 				t = tr(o.get("drive", "Drive your passenger to the marker"))
-				if Game.player.vehicle == null or Game.player.vehicle.passenger != rider: t = tr("Get back in the car")
-			elif not _can_drive(Game.player): t = tr("You need a car with a free seat")
+				if Game.player.vehicle == null or Game.player.vehicle.passenger != rider: t = tr("Get back in the boat") if o.get("boat", false) else tr("Get back in the car")
+			elif not _can_drive(Game.player, o.get("boat", false)): t = tr("You need a boat with a free seat") if o.get("boat", false) else tr("You need a car with a free seat")
 			if int(o.get("count", 1)) > 1: t += "  %d/%d" % [int(state.at), int(o.count)]
 			if state.has("left_t"): t += "   " + clock(state.left_t)
 	return t

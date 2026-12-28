@@ -561,6 +561,42 @@ func open_choice(o: Dictionary, done: Callable) -> void:
 	v.add_child(UI.button(tr("Think about it"), close))
 	UI.focus_first(v)
 
+## The arcade machine. Coins go in before every round.
+func open_arcade() -> void:
+	var c := _dim(0.72)
+	_open(c)
+	var g := LanternRun.new()
+	g.name = "LanternRun"
+	g.R.randomize()
+	g.mouse_filter = Control.MOUSE_FILTER_STOP
+	g.clip_contents = true
+	c.add_child(g)
+	var h := minf(get_viewport().get_visible_rect().size.y - 40.0, 860.0)
+	g.anchor_left = 0.5; g.anchor_right = 0.5; g.anchor_top = 0.5; g.anchor_bottom = 0.5
+	g.offset_left = -h * 0.375; g.offset_right = h * 0.375; g.offset_top = -h / 2; g.offset_bottom = h / 2
+	var v := UI.vbox(8)
+	g.add_child(v)
+	v.anchor_left = 0.18; v.anchor_right = 0.82; v.anchor_top = 0.50; v.anchor_bottom = 0.50
+	var note := UI.label("", 15, UI.SAND)
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(note)
+	var best := func() -> String: return tr("Best") + "  %d" % int(Game.stats.get("arcade_best", 0))
+	note.text = best.call()
+	var play_b := UI.button(tr("Play") + "   $%d" % LanternRun.PRICE, func() -> void:
+		if not Game.pay(-LanternRun.PRICE): return
+		v.visible = false
+		g.begin())
+	play_b.name = "Play"
+	v.add_child(play_b)
+	v.add_child(UI.button(tr("Leave"), close))
+	g.finished.connect(func() -> void:
+		var won := g.book()
+		note.text = best.call() + ("\n" + tr("The house pays a prize!") + "  $%d" % won if won > 0 else "")
+		v.visible = true
+		UI.focus_first(v))
+	UI.focus_first(v)
+
 func edit_touch() -> void:
 	close()
 	touch.visible = true
