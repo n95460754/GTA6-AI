@@ -412,7 +412,8 @@ func _sky() -> void:
 func apply_quality() -> void:
 	var s: Dictionary = Settings.v
 	var fwd: bool = Settings.renderer == "forward_plus"
-	env.sdfgi_enabled = fwd and s.gi > 0
+	var atomic: bool = Settings.offers("gi")
+	env.sdfgi_enabled = atomic and s.gi > 0
 	env.sdfgi_cascades = 4 if s.gi < 2 else 6
 	env.ssr_enabled = fwd and s.reflections > 0
 	env.ssr_max_steps = 40 if s.reflections < 2 else 90
@@ -420,7 +421,7 @@ func apply_quality() -> void:
 	env.ssao_radius = 1.6
 	env.ssao_intensity = 2.2
 	env.ssil_enabled = fwd and s.ao > 1
-	env.volumetric_fog_enabled = fwd and s.volumetric > 0
+	env.volumetric_fog_enabled = atomic and s.volumetric > 0
 	env.glow_enabled = s.post > 0
 	env.glow_intensity = 0.55
 	env.glow_bloom = 0.04

@@ -33,6 +33,7 @@ var v: Dictionary = DEFAULTS.duplicate(true)      # deep: values inside a consta
 var gpu := ""
 var renderer := ""
 var is_mobile := false
+var atomics := false
 var recommended := 3
 var dynamic_scale := 1.0   ## thermal / frame-time driven multiplier (mobile)
 var _slow := 0.0
@@ -51,6 +52,7 @@ func detect() -> void:
 	gpu = RenderingServer.get_video_adapter_name()
 	renderer = RenderingServer.get_current_rendering_method()
 	is_mobile = OS.has_feature("mobile")
+	atomics = _atomics()
 	var kind := RenderingServer.get_video_adapter_type()
 	var name_l := gpu.to_lower()
 	if DisplayServer.get_name() == "headless":
@@ -67,6 +69,18 @@ func detect() -> void:
 		recommended = 3 if "apple" in name_l else 1
 	else:
 		recommended = 0
+
+## Whether this machine can do what a graphics option switches on. Options it cannot do are not shown.
+func offers(key: String) -> bool:
+	match key:
+		"reflections", "ao": return renderer == "forward_plus"
+		"gi", "volumetric": return renderer == "forward_plus" and atomics
+	return true
+
+## Global illumination and volumetric fog count in shared pictures. Without that the engine stops (seen on a virtual Mac).
+func _atomics() -> bool:
+	var rd := RenderingServer.get_rendering_device()
+	return rd != null and rd.texture_is_format_supported_for_usage(RenderingDevice.DATA_FORMAT_R32_UINT, RenderingDevice.TEXTURE_USAGE_STORAGE_BIT | RenderingDevice.TEXTURE_USAGE_STORAGE_ATOMIC_BIT)
 
 func load_cfg() -> void:
 	var c := ConfigFile.new()

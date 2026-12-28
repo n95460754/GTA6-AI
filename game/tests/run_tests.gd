@@ -2591,6 +2591,28 @@ func _o() -> void:
 			var x := bs[q].intersection(bs[r])
 			if minf(x.size.x, x.size.z) > 0.6 and x.size.y > 1.0: inside.append([bs[q], bs[r]])
 	ok(inside.is_empty() and bs.size() > 200, "no building stands inside another", [bs.size(), inside])
+	# graphics options the machine cannot do are neither used nor shown
+	var had := [Settings.renderer, Settings.atomics]
+	var seen := []
+	for q in [["forward_plus", true], ["forward_plus", false], ["mobile", false]]:
+		Settings.renderer = q[0]
+		Settings.atomics = q[1]
+		main.hud.open_pause("settings")
+		var sp: SettingsPanel = main.hud.overlay.find_children("*", "SettingsPanel", true, false)[0]
+		sp.tab = "Graphics"
+		sp._fill()
+		await get_tree().process_frame
+		var words := []
+		for l in sp.find_children("*", "Label", true, false): words.append(l.text)
+		Settings.v.gi = 1
+		Settings.v.volumetric = 1
+		W.apply_quality()
+		seen.append([words.has("Global illumination"), words.has("Volumetric fog"), words.has("Ambient occlusion"), W.env.sdfgi_enabled, W.env.volumetric_fog_enabled])
+		main.hud.close()
+	Settings.renderer = had[0]
+	Settings.atomics = had[1]
+	Settings.set_preset(0)
+	ok(seen == [[true, true, true, true, true], [false, false, true, false, false], [false, false, false, false, false]], "graphics options follow what the machine can do", seen)
 	# sound: nothing keeps playing or holds a stream once released, and the wait is bounded
 	Audio.at("door", P.global_position)
 	Audio.play_track(0)

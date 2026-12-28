@@ -92,7 +92,7 @@ jobs:
       - name: Start the exported game without a window
         run: Scripts/try_export.sh "$GAME" headless
       - name: Start the exported game in a window
-        continue-on-error: true        # a virtual Mac may not offer Metal to programs; the log says what happened
+        if: matrix.machine == 'macos-latest'        # the Intel machine offers no graphics at all, Godot stops before the game
         run: Scripts/try_export.sh "$GAME" window
       - name: Install Godot
         run: |

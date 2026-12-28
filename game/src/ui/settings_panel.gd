@@ -44,7 +44,8 @@ func _fill() -> void:
 	UI.clear(body)
 	if tab == "Graphics":
 		body.add_child(UI.label("%s  ·  %s  ·  %s" % [Settings.gpu if Settings.gpu != "" else tr("No GPU detected"), Settings.renderer, tr("Recommended") + ": " + tr(Settings.PRESETS[Settings.recommended])], 13, UI.MUTE))
-	for r in TABS[tab]: _row(r[0], r[1], r[2])
+	for r in TABS[tab]:
+		if Settings.offers(r[0]): _row(r[0], r[1], r[2])
 	if tab == "Controls":
 		if Settings.touch_ui() and Game.hud:
 			body.add_child(UI.button(tr("Arrange touch buttons"), func() -> void: Game.hud.edit_touch()))

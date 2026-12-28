@@ -7,6 +7,7 @@ var out := ""
 var main: Node
 
 func _ready() -> void:
+	print("PICTURE %s, %s, shared counters: %s" % [Settings.gpu, Settings.renderer, Settings.atomics])
 	var why := false
 	for a in OS.get_cmdline_user_args():
 		if a == "why": why = true
