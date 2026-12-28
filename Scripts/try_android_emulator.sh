@@ -20,6 +20,7 @@ adb logcat -c; adb logcat -G 8M
 say "install"; adb install -r "$apk" | tail -1
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put secure immersive_mode_confirmations confirmed      # no "Viewing full screen" over the game
+sleep 75      # a freshly started Android still changes its theme, which restarts any app that is open
 start() { adb shell monkey -p "$app" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; }
 start
 if ! wait_for "READY after" 900; then
