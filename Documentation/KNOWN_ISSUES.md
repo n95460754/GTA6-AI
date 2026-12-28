@@ -2,9 +2,9 @@
 **This is a first playable slice, not a finished AAA game and not at the level of GTA VI.**
 
 Not verified
-- No graphics card was available anywhere. Frame rate on real hardware is unknown. The Windows and Mac machines used for tests have none either, so nothing was judged for smoothness.
+- No PC graphics card was available anywhere. Frame rate on a PC or phone is unknown. The only graphics chip so far was the virtual one of a rented Mac.
 - Windows was run on a rented server of GitHub, drawn by the processor. No Windows PC with a graphics card, no sound, no gamepad.
-- macOS was run only on a rented machine of GitHub and only without a window. Nobody has seen the picture on a Mac.
+- macOS was run only on rented machines of GitHub: in a window on Apple silicon, without a window on Intel. The first run there took 539 s for all eight places, the second 77 s: the first time the shaders have to be prepared, which can take minutes.
 - Android was exported but never run on a phone. Touch, heat and memory on a phone are unknown.
 - Gamepads and dynamic resolution were not tested on real devices.
 - Audio was synthesised and played through a dummy driver; nobody has listened to the final mix in the game.

@@ -31,7 +31,7 @@ Status: **works** = covered by an automated check; **partly** = works with the s
 | Licence | open question | assets are CC0, OFL or made here. The code has no licence file: the owner has to choose one |
 
 ## Priorities found at the start of 0.7.0
-1. The documents said that Windows and macOS had never been run. GitHub offers such machines, so the exported games and the test suite now run there. Bug 31 was found this way.
+1. The documents said that Windows and macOS had never been run. GitHub offers such machines, so the exported games and the test suite now run there. Bugs 31 and 42 were found this way.
 2. Open bugs 27 and 30: 30 is not ours and closed; 27 could not be reproduced and was hardened.
 3. A soak test that only watches the city found 19 cases of people in walls or without a goal (33 to 36).
 4. A check that every usable thing can be reached found the shop inside the garage (32).

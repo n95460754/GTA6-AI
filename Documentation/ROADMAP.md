@@ -4,7 +4,7 @@
 - [x] 3. Start-up and cinematic menu
 - [x] 4. Vertical slice: beach, shopping streets, downtown edge, homes, traffic, pedestrians, weather, four missions
 - [x] 4b. Audit, crouch, first person, indicators, automatic checks (0.3.0)
-- [ ] 5. Play on real hardware: GPU frame rate and an Android phone; Windows and macOS were only tried on machines without a graphics card; fix what appears
+- [ ] 5. Play on real hardware: GPU frame rate and an Android phone; Windows was only tried without a graphics card, macOS on a virtual one; fix what appears
 - [ ] 6. Quality pass: motion-captured animation, facial animation, denser street detail, more building types, building interiors
 - [x] 7. Story chapter 2 and more side activities
 - [x] 7b. Story chapter 3 with a decision, taxis, passengers (0.5.0)

@@ -1,6 +1,6 @@
 # Changelog
 ## 0.7.0 - Solid Ground
-A release about reliability. The game now runs on real Windows and macOS machines after every push, and that found a fault nobody could see here.
+A release about reliability. The game now runs on real Windows and macOS machines after every push, and that found two faults nobody could see here.
 - Fixed: on Windows with Direct3D 12 whole evenings turned white or black (bug 31)
 - Fixed: on graphics devices without shared counters, such as a virtual Mac, the game stopped when it started (bug 42). It now asks first and hides the options that cannot work
 - Fixed: a shop filled a third of Rex's Garage (bug 32); people walked through shop walls, posts and trees or set off for the middle of the map after a chat (33 to 36); a boat washed ashore was lost by saving (37); streets were dry after loading in the rain (38); things could be used through walls (39). The full list is in [BUG_TRACKER](BUG_TRACKER.md)

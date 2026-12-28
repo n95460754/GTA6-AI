@@ -34,9 +34,9 @@ All 372 checks of 0.6.0 are kept and pass; one was changed, because there are no
 |---|---|---|---|
 | Linux x86_64 | yes | yes, without a window and in a window drawn by the processor, exit code 0 | 428 passed |
 | Windows x86_64 | yes | yes, without a window and in a window (Direct3D 12, drawn by the processor), exit code 0 | 428 passed |
-| macOS universal | yes | a build made shortly before the release started without a window on Apple silicon, exit code 0 | not yet: GitHub had no free Mac |
+| macOS universal | yes | yes. Apple silicon: without a window and in a window (Metal, virtual Apple graphics), exit code 0. Intel: without a window, exit code 0; that machine offers no graphics, so no window there | 428 passed on Apple silicon, 428 passed on Intel |
 | Android arm64 | yes, signature and alignment verified | **no**, no phone | **no** |
 
-Windows and macOS mean the machines `windows-latest` and `macos-latest` of GitHub. They have no graphics card and no sound. This proves that the game starts, plays and quits there, not how fast or good it is on a PC or Mac at home.
+Windows and macOS mean the machines `windows-latest`, `macos-latest` and `macos-15-intel` of GitHub. The Windows and Intel machines have no graphics card, the Apple silicon one a virtual one, and none has sound. This proves that the game starts, plays and quits there, not how fast or good it is on a PC or Mac at home.
 
 A script plays these checks, including all sixteen missions and both endings. **Manual playthrough: not done.** No person has played this version from start to finish.
