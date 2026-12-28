@@ -1,0 +1,38 @@
+name: picture
+# Draws the city at six times of day on real Windows with Direct3D 12 (by the processor, there is no graphics card)
+# and fails when large parts of the picture are black.
+on:
+  push:
+    branches: ["main", "claude/**"]
+    paths: ["game/shaders/**", "game/src/world/world.gd", "game/tests/picture.gd", ".github/workflows/picture.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: picture-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  GODOT_VERSION: 4.8-stable
+  BASE: https://github.com/godotengine/godot/releases/download/4.8-stable
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot
+        run: |
+          curl -fsSLO "$BASE/Godot_v${GODOT_VERSION}_win64.exe.zip"
+          7z x -y -ogodot "Godot_v${GODOT_VERSION}_win64.exe.zip" >/dev/null
+          echo "GODOT=$PWD/godot/Godot_v${GODOT_VERSION}_win64_console.exe" >> "$GITHUB_ENV"
+      - name: Import and compile
+        run: source Scripts/lib.sh; need_godot; import_assets
+      - name: Draw
+        run: |
+          mkdir -p run-logs
+          timeout 900 "$GODOT" --path game --resolution 640x360 --windowed res://tests/picture.tscn -- why "out=$(cygpath -m "$PWD/run-logs")" | tee run-logs/picture.log
+          grep -q "RESULT picture dark=0" run-logs/picture.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: picture, path: run-logs, if-no-files-found: ignore }
