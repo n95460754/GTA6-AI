@@ -15,6 +15,7 @@ const DEF := {
 	"drive": {"pos": [-101, 0.2, 40], "yaw": 3.14, "clock": 18.7, "car": "vireo"},
 	"cockpit": {"pos": [-101, 0.2, 40], "yaw": 3.14, "clock": 17.0, "car": "mesa", "cam": 2},
 	"side": {"pos": [-101, 0.2, 40], "yaw": 3.14, "clock": 12.0, "car": "vireo", "look": 1.1},
+	"garage2": {"pos": [-106, 0.2, -134], "yaw": 1.95, "clock": 15.0},
 	"garage": {"pos": [-112, 0.2, -122], "yaw": 1.2, "clock": 15.0},
 	"talk": {"pos": [-20, 0.2, 25], "yaw": 1.57, "clock": 17.5, "talk": true},
 	"pier": {"pos": [70, 0.4, 150], "yaw": -1.57, "clock": 19.2},
@@ -79,6 +80,14 @@ const DEF := {
 	"in_lobby": {"room": "lobby", "clock": 16.0},
 	"in_ware": {"room": "warehouse", "clock": 11.0},
 	"in_home": {"room": "home", "clock": 9.0},
+	"in_arcade": {"room": "arcade", "clock": 20.0, "turn": -0.45},
+	"in_arcade2": {"room": "arcade", "clock": 20.0, "turn": 0.6},
+	"in_bakery": {"room": "bakery", "clock": 9.0, "turn": 0.1},
+	"bakery_out": {"pos": [472, 0.3, -121], "yaw": -0.95, "clock": 9.5},
+	"cinema_out": {"pos": [-106, 0.2, 34], "yaw": 1.3, "clock": 20.3},
+	"lanternrun": {"pos": [-118, 0.2, 28], "yaw": 1.57, "clock": 20.0, "ui": "arcade"},
+	"ferry": {"pos": [200, 0, 20], "yaw": -0.95, "clock": 17.6, "boat": "skimmer", "rider": true, "look": 2.6},
+	"ferry2": {"pos": [200, 0, 20], "yaw": -0.95, "clock": 11.0, "boat": "barnacle", "rider": true, "look": 2.6},
 	"home_out": {"pos": [-322, 0.2, 116], "yaw": 2.0, "clock": 15.0},
 	"deckview": {"pos": [-241.0, 192.7, 56], "yaw": -1.2, "clock": 18.4},
 	"rainwalk": {"pos": [-119.2, 0.2, 62], "yaw": 0.0, "clock": 12.5, "wet": 1, "crowd": 1},
@@ -183,6 +192,18 @@ func _shot(main: Node, n: String, d: Dictionary, a: Dictionary) -> void:
 				sp.tab = "Controls"
 				sp._fill()
 				(sp.body.get_parent() as ScrollContainer).set_deferred("scroll_vertical", 230)
+			"arcade":
+				main.hud.open_arcade()
+				var g: LanternRun = main.hud.overlay.get_node("LanternRun")
+				main.hud.overlay.find_child("Play", true, false).pressed.emit()
+				g.R.seed = 4
+				for q in 900:
+					var want := g.x
+					for o in g.things: if o[2] and o[1] > 2.0 and o[1] < 10.8: want = o[0]
+					g.safe = 1.0
+					g.step(1.0 / 60.0, signf(want - g.x))
+				g.set_process(false)
+				g.queue_redraw()
 			"choice": main.hud.open_choice(Game.world.missions.objective(), Game.world.missions.choose)
 		if d.has("cab"):
 			var c: Node3D = Game.world.traffic.spawn(Vector2i(1, 4), Vector2i(1, 5), 35.0, "solano", true)

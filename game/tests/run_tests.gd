@@ -1,6 +1,6 @@
 extends Node
 ## Headless integration tests against the real game, no mocks.
-## godot --headless --fixed-fps 60 --path game res://tests/run_tests.tscn -- group=a|b|c|d|e|f|g|h|i|j|k|l|all
+## godot --headless --fixed-fps 60 --path game res://tests/run_tests.tscn -- group=a|b|c|d|e|f|g|h|i|j|k|l|m|n|o|all
 var passed := 0
 var failed := 0
 var main: Node
@@ -51,6 +51,8 @@ func _ready() -> void:
 		if g in ["k", "all"]: await _k()
 		if g in ["l", "all"]: await _l()
 		if g in ["m", "all"]: await _m()
+		if g in ["n", "all"]: await _n()
+		if g in ["o", "all"]: await _o()
 	for s in Saves.SLOTS:
 		for x in ["", ".bak"]:
 			if had.get(s + x, false) == false and FileAccess.file_exists(Saves._path(s) + x): DirAccess.remove_absolute(Saves._path(s) + x)
@@ -1904,7 +1906,7 @@ func _l() -> void:
 	var I: Interiors = W.interiors
 	var kinds := I.rooms.map(func(r: Dictionary) -> String: return r.kind)
 	kinds.sort()
-	ok(kinds == ["clothes", "home", "hotel", "juice", "lobby", "warehouse"], "six buildings can be entered", kinds)
+	ok(kinds == ["arcade", "bakery", "clothes", "home", "hotel", "juice", "lobby", "warehouse"], "eight buildings can be entered", kinds)
 	Game.clock = 12.0
 	Game.lock_weather = true
 	bad = []
@@ -2177,3 +2179,425 @@ func _free_spot(p: Vector3) -> bool:
 	return W.get_world_3d().direct_space_state.intersect_shape(q).is_empty()
 
 func get_world_3d_hit(a: Vector3, b: Vector3) -> Dictionary: return W.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, 1))
+
+# ------------------------------------------------ n: 0.7.0 saves, missions in every state, movement, people
+func _n() -> void:
+	# saves, in a folder of their own
+	Saves.dir = "user://test_saves/deep"
+	for f in DirAccess.get_files_at(Saves.dir): DirAccess.remove_absolute(Saves.dir + "/" + f)
+	for f in [Saves.dir, "user://test_saves"]: if DirAccess.dir_exists_absolute(f): DirAccess.remove_absolute(f)
+	ok(Saves.read("slot1").is_empty() and Saves.latest() == "", "no save folder is no problem when reading")
+	ok(Saves.write("slot1", {"money": 1}) and Saves.read("slot1").money == 1, "and it is made when writing")
+	Saves.write("slot1", {"money": 2})
+	var spoil := func(path: String, text: String) -> void:
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		f.store_string(text)
+		f.close()
+	var half := FileAccess.get_file_as_string(Saves._path("slot1")).left(60)
+	spoil.call(Saves._path("slot1"), half)
+	var d := Saves.read("slot1")
+	ok(d.get("money", 0) == 1 and d.get("_recovered", false), "a save cut in half is replaced by its backup", d)
+	Saves.write("slot1", {"money": 3})
+	ok(Saves.read("slot1").money == 3 and FileAccess.get_file_as_string(Saves._path("slot1") + ".old") == half and Saves._parse(Saves._path("slot1") + ".bak").money == 1, "the damaged file is set aside and the good backup survives")
+	for x in ["", "{}", "[1,2]", "{\"version\":3,\"sum\":\"x\",\"body\":\"{}\"}", "\u0000\u0001garbage"]:
+		spoil.call(Saves._path("slot2"), x)
+		if not Saves.read("slot2").is_empty(): ok(false, "rubbish is not a save", x)
+	ok(not Saves.is_newer("slot2"), "five kinds of rubbish are refused without an error")
+	spoil.call(Saves._path("slot3"), JSON.stringify({"version": Saves.VERSION + 1, "sum": "", "body": ""}))
+	Saves.write("slot3", {"money": 4})
+	ok(FileAccess.get_file_as_string(Saves._path("slot3") + ".old").contains(str(Saves.VERSION + 1)), "a save of a newer game is kept next to the new one")
+	# a save written by the real 0.6.0 build: rain, a rented berth, car extras, fish in the box, in the middle of a mission
+	DirAccess.copy_absolute("res://tests/data/save_0_6_0.json", Saves._path("slot2"))
+	var old := Saves.read("slot2")
+	await Game.start(old)
+	P = main.player
+	var car: Vehicle = W.traffic.owned_car
+	var extras := [car.rim, car.tint] if is_instance_valid(car) else []
+	await secs(0.5)
+	var M: Missions = W.missions
+	var B: Node = W.harbour
+	ok(Game.money == 2345 and Game.done.size() == 5 and Game.day == 4 and int(Game.stats.cooler) == 37 and extras == [2, 1], "a 0.6.0 save loads with money, missions, fish and car extras", [Game.money, Game.done.size(), Game.day])
+	ok(M.active == "cold_chain" and M.step == 1 and is_instance_valid(M._van), "in the middle of the same mission", [M.active, M.step])
+	ok(is_instance_valid(B.used) and B.used.id == "skimmer" and B.used.global_position.distance_to(Vector3(378, -1.4, -47.1)) < 1.5, "with the boat at its berth", B.used.global_position if is_instance_valid(B.used) else "none")
+	ok(Game.weather == "Heavy rain" and Game.wet > 0.95, "and wet streets after loading in the rain", Game.wet)
+	# a boat washed up on the sand is not lost
+	B.used.global_position = Vector3(56, -0.4, 40)
+	B.used.aground = true
+	var b: Dictionary = B.to_dict()
+	var near := INF
+	for t in B.berths: near = minf(near, Vector2(t[0].origin.x - b.pos[0], t[0].origin.z - b.pos[2]).length()) if b.has("pos") else INF
+	ok(b.get("id", "") == "skimmer" and near < 0.1, "a stranded boat is saved at a free berth", b)
+	# every mission can be saved and loaded at every step
+	_empty_streets()
+	Game.lock_weather = false
+	var bad := []
+	var n := 0
+	for id in Missions.DATA:
+		for s in Missions.DATA[id].objectives.size():
+			var o: Dictionary = Missions.DATA[id].objectives[s]
+			M.stop()
+			M.begin({"id": id, "step": s, "t": 5.0, "state": {"choice": o["if"]} if o.has("if") else {}})
+			await get_tree().process_frame
+			await get_tree().process_frame
+			if o.type == "arrival": continue          # plays a scene of its own, tested with the harbour
+			if o.type == "haul":
+				if M.active != id or M.objective().type != "enter": bad.append([id, s, "van"])
+				continue
+			var said := M.hud_text()
+			var twice: Dictionary = JSON.parse_string(JSON.stringify(M.to_dict()))
+			M.stop()
+			M.begin(twice)
+			await get_tree().process_frame
+			n += 1
+			if M.active != id or M.step != s or said == "" or M.hud_text() == "": bad.append([id, s, M.active, M.step, said])
+	M.stop()
+	ok(bad.is_empty() and n > 50, "every step of every mission survives saving and loading", [n, bad])
+	M.begin()
+	Game.set_weather("Clear", true)
+	Game.clock = 12.0
+	# jumping: a press slightly too early or too late still counts
+	P.frozen = false
+	P.teleport(Vector3(-110, 1.6, 41))
+	await secs(0.1)
+	await until(func() -> bool: return P.velocity.y < -3.0 and P.global_position.y < 0.62, 2.0)
+	P.touch_jump()
+	var up := await until(func() -> bool: return P.velocity.y > 2.0, 0.3)
+	ok(up, "a jump pressed just before landing is remembered", P.velocity.y)
+	await secs(1.2)
+	var box := _box(Vector3(3, 2.6, 3), Vector3(-110, 0, 42))
+	P.teleport(Vector3(-110, 2.65, 42.6))
+	P.yaw = PI
+	await secs(0.4)
+	P.touch_move = Vector2(0, -1)
+	P.touch_run = true
+	await until(func() -> bool: return not P.is_on_floor() and P._air > 0.03, 2.0)
+	P.touch_jump()
+	up = await until(func() -> bool: return P.velocity.y > 2.0, 0.1)
+	ok(up, "a jump just after the edge still works", [P.velocity.y, P._air])
+	await secs(0.5)
+	P.touch_jump()
+	ok(not await until(func() -> bool: return P.velocity.y > 2.0 and P.global_position.y > 0.6, 0.12), "but there is no second jump in the air")
+	P.touch_move = Vector2.ZERO
+	P.touch_run = false
+	box.queue_free()
+	await secs(1.0)
+	# out of the water without a ladder
+	P.teleport(Vector3(85, -2.2, Key.DOCKS[0].z + Key.DOCK_W + 0.75), 0.0)
+	P.yaw = 0.0
+	await secs(1.0)
+	var wet := P.swimming
+	for q in 4:
+		if P.global_position.y < -0.3: P.touch_jump()
+		await secs(0.8)
+	ok(wet and Key.on_dock(P.global_position) and absf(P.global_position.y - Key.DOCK_Y) < 0.1, "Kai pulls himself out of the water onto the dock", [wet, P.global_position])
+	ok(P.surface() == "wood", "and his steps sound like planks")
+	P.teleport(Vector3(-110, 0.1, 40))
+	await secs(0.2)
+	ok(P.surface() == "step", "on the pavement like stone")
+	P.teleport(Vector3(30, 0.6, 60))
+	await secs(0.3)
+	ok(P.surface() == "sand", "and on the beach like sand")
+	# things to use: not through walls, and what Kai looks at first
+	P.teleport(Vector3(-110, 0.1, 40), 0.0)
+	var got := []
+	var i1: Dictionary = W.add_interact(Vector3(-110, 0.1, 38.4), 2.5, "north", func() -> void: got.append(1))
+	var i2: Dictionary = W.add_interact(Vector3(-110, 0.1, 41.4), 2.5, "south", func() -> void: got.append(2))
+	await secs(0.3)
+	var first: String = P.current_interact.get("label", "")
+	P.rotation.y = PI
+	await secs(0.2)
+	ok(first == "north" and P.current_interact.get("label", "") == "south", "Kai uses what he faces", [first, P.current_interact.get("label", "")])
+	W.interact.erase(i2)
+	box = _box(Vector3(4, 3, 0.2), Vector3(-110, 0, 39.4))
+	await secs(0.3)
+	ok(P.current_interact.get("label", "") != "north", "and nothing through a wall", P.current_interact.get("label", ""))
+	box.queue_free()
+	W.interact.erase(i1)
+	# everything in the world that can be used has a free place to use it from
+	bad = []
+	n = 0
+	for i in W.interact:
+		if i.label in ["Climb the ladder"]: continue
+		var fine := false
+		W.stream_all_near(i.pos)
+		P._solid_again()
+		P.global_position = i.pos
+		for q in 3: await get_tree().physics_frame
+		var why := []
+		for r in [0.0, 0.5, 0.75, 0.93]:
+			for a in 12:
+				var at: Vector3 = i.pos + Vector3(cos(a * TAU / 12.0), 0, sin(a * TAU / 12.0)) * i.r * r
+				var h := get_world_3d_hit(at + Vector3.UP * 1.6, at + Vector3.DOWN * 1.2)
+				if h.is_empty() or not _free_spot(h.position + Vector3.UP * 0.06):
+					why.append("floor" if h.is_empty() else "full")
+					continue
+				P.global_position = h.position
+				why.append(P.can_reach(i.pos))
+				if at.distance_to(i.pos) < i.r - 0.05 and P.can_reach(i.pos): fine = true
+				if fine: break
+			if fine: break
+		n += 1
+		if not fine: bad.append([i.label, i.pos, why])
+	ok(bad.is_empty() and n > 25, "everything that can be used can be reached", [n, bad])
+	P.teleport(Vector3(-112, 0.2, 60))
+	await secs(0.3)
+	# two people walking straight at each other
+	var D: Peds = W.peds
+	D._t = 1e6          # nobody comes or goes by himself while we watch
+	D.max_override = 2
+	var pair := []
+	for q in 2:
+		var p: Peds.Ped = D._make("ped0%d" % (q + 1))
+		p.zone = "key"
+		D.add_child(p)
+		p.global_position = Vector3(-110, 0.15, 36 + q * 9)
+		p.target = Vector3(-110, 0.15, 60 - q * 40)
+		p.speed = 1.4
+		D.list.append(p)
+		pair.append(p)
+	var passed_by := await until(func() -> bool:
+		for p in pair: if p.state == "chat": p.timer = 0.0
+		return pair[0].global_position.z > 44.5 and pair[1].global_position.z < 36.5, 16.0)
+	ok(passed_by, "two people who meet walk around each other", [pair[0].global_position, pair[1].global_position])
+	D.clear()
+	# someone with a post in the way
+	box = _box(Vector3(0.3, 3, 0.3), Vector3(-110, 0, 41))
+	var w: Peds.Ped = D._make("ped03")
+	w.zone = "key"
+	D.add_child(w)
+	w.global_position = Vector3(-110, 0.15, 37)
+	w.target = Vector3(-110, 0.15, 60)
+	D.list.append(w)
+	var closest := [INF]
+	var round := await until(func() -> bool:
+		if w.state == "chat": w.timer = 0.0
+		closest[0] = minf(closest[0], Vector2(w.global_position.x + 110, w.global_position.z - 41).length())
+		return w.global_position.z > 44.0, 12.0)
+	ok(round and closest[0] > 0.3, "people walk around a post, not through it", closest[0])
+	box.queue_free()
+	D.clear()
+	# after a chat nobody sets off for the middle of nowhere
+	bad = []
+	for z in [["beach", Vector3(30, 0.3, 20)], ["key", Vector3(479.5, 0.15, -60)], ["bridge", Vector3(200, 9, -92.4)], ["street", Vector3(-112, 0.15, 30)]]:
+		var p: Peds.Ped = D._make("ped04")
+		p.zone = z[0]
+		p.block = Vector2i(1, 4)
+		D.add_child(p)
+		p.global_position = z[1]
+		p.target = Vector3.ZERO
+		D._move_on(p)
+		if p.state != "stand" and (p.target == Vector3.ZERO or p.target.distance_to(z[1]) > 420.0): bad.append([z[0], p.target])
+		p.free()
+	ok(bad.is_empty(), "after a chat everybody knows where to go", bad)
+	# customers of the bakery stay on the island
+	P.teleport(W.interiors.find("bakery").xf * Vector3(0, 0.1, 2.0))
+	await secs(0.3)
+	var v: Peds.Ped = D.browse(W.interiors.find("bakery"))
+	v.timer = 0.1
+	v.leg = v.door[2].size() - 1
+	v.target = v.door[2][v.leg]
+	D.max_override = 3
+	var out := await until(func() -> bool: return is_instance_valid(v) and v.state == "walk", 40.0)
+	ok(out and v.zone == "key" and v.target.x > 440.0, "customers of the bakery stay on the island", [v.state, v.target])
+	Saves.dir = "user://saves"
+
+# ------------------------------------------------ o: 0.7.0 vehicles, boats, new rooms, arcade, sound
+func _o() -> void:
+	await _game()
+	_empty_streets()
+	Game.clock = 12.0
+	Game.lock_weather = true
+	Game.set_weather("Clear", true)
+	var M: Missions = W.missions
+	var B: Node = W.harbour
+	# brakes: straight and while steering
+	var stop := func(steer: float) -> Array:
+		P.teleport(Vector3(-103.5, 0.2, 380), 0.0)
+		var car: Vehicle = W.traffic.deliver_owned("solano", P.global_position)
+		car.global_transform = Transform3D(Basis.IDENTITY, Vector3(-100, 0.4, 330))
+		car.reset_physics_interpolation()
+		await secs(0.6)
+		P.enter_vehicle(car, true)
+		car.linear_velocity = Vector3(0, 0, -25)
+		car.gear = 3
+		await get_tree().physics_frame
+		var from := car.global_position
+		P.touch_move = Vector2(steer, 1)
+		var most := 0.0
+		for q in 400:
+			await get_tree().physics_frame
+			most = maxf(most, absf(car.global_position.x - from.x))
+			if car.linear_velocity.length() < 1.0: break
+		P.touch_move = Vector2.ZERO
+		var r := [Vector2(car.global_position.x - from.x, car.global_position.z - from.z).length(), most, car.global_basis.y.y]
+		P.exit_vehicle(true)
+		return r
+	var s0: Array = await stop.call(0.0)
+	var s1: Array = await stop.call(0.6)
+	ok(s0[0] < 48.0 and s0[1] < 1.0, "from 90 km/h a car stops straight", s0)
+	ok(s1[1] > 2.0 and s1[2] > 0.9, "and can be steered around something while braking", s1)
+	# damage is felt
+	var pace := func(hp: float) -> float:
+		P.teleport(Vector3(-103.5, 0.2, 330), 0.0)
+		var car: Vehicle = W.traffic.deliver_owned("solano", P.global_position)
+		car.global_transform = Transform3D(Basis.IDENTITY, Vector3(-100, 0.4, 330))
+		car.reset_physics_interpolation()
+		car.health = hp
+		await secs(0.6)
+		P.enter_vehicle(car, true)
+		P.touch_move = Vector2(0, -1)
+		await secs(3.5)
+		P.touch_move = Vector2.ZERO
+		var v := car.speed_kmh()
+		car.health = 100.0
+		P.exit_vehicle(true)
+		return v
+	var whole: float = await pace.call(100.0)
+	var wreck: float = await pace.call(12.0)
+	ok(wreck < whole * 0.88 and wreck > whole * 0.4, "a battered car pulls less", [whole, wreck])
+	W.traffic.clear()
+	# docking
+	var slip: Transform3D = B.berths[0][0]
+	B.enabled = false
+	B.clear()
+	P.teleport(Vector3(95, 0.1, -34))
+	await secs(0.3)
+	var boat: Boat = B.launch("skimmer", slip.translated(Vector3(2.4, 0, -2.6)).rotated_local(Vector3.UP, 0.35), Color.RED)
+	await secs(0.3)
+	P.enter_vehicle(boat, true)
+	var off := func() -> float: return Vector2(boat.global_position.x - slip.origin.x, boat.global_position.z - slip.origin.z).length()
+	var d0: float = off.call()
+	await secs(12.0)
+	var turn := absf(wrapf(boat.global_rotation.y - slip.basis.get_euler().y, -PI / 2, PI / 2))
+	ok(d0 > 3.0 and off.call() < 0.9 and turn < 0.12 and boat.docking, "without throttle a boat is drawn alongside a free berth", [d0, off.call(), turn])
+	P.touch_move = Vector2(0, -1)
+	await secs(4.0)
+	ok(off.call() > 7.0, "and leaves it under power", off.call())
+	P.touch_move = Vector2.ZERO
+	P.exit_vehicle(true)
+	boat.queue_free()
+	await secs(0.2)
+	# the water taxi, from the first passenger to the pay
+	Game.done["across_the_bay"] = 1
+	Game.money = 0
+	M.stop()
+	M.begin({"id": "water_taxi", "step": 1, "state": {}})
+	await secs(0.2)
+	ok(is_instance_valid(M.rider) and M.rider.global_position.distance_to(Missions.v3(Missions.landing(1))) < 0.1 and M.target.x > 330.0, "a passenger waits on the island dock", M.target)
+	boat = B.launch("skimmer", B.berths[3][0], Color.RED)
+	P.teleport(Vector3(390, 0.1, -44))
+	await secs(0.3)
+	P.enter_vehicle(boat, true)
+	B.used = boat
+	var board := await until(func() -> bool: return M.state.get("aboard", false), 12.0)
+	ok(board and boat.passenger == M.rider and boat.passenger.current == "ride", "who gets into the boat", [board, M.hud_text()])
+	var left: float = M.state.get("left_t", 0.0)
+	ok(left > 45.0 and left < 90.0, "with a fair time limit", left)
+	var hop := func(q: int) -> void:
+		boat.global_transform = (B.berths[q][0] as Transform3D).translated(Vector3.DOWN * 0.46)
+		boat.linear_velocity = Vector3.ZERO
+		boat.angular_velocity = Vector3.ZERO
+		boat.reset_physics_interpolation()
+	hop.call(0)
+	ok(await until(func() -> bool: return M.state.get("at", 0) == 1, 8.0), "gets off on the other side", M.state)
+	board = await until(func() -> bool: return M.state.get("aboard", false), 14.0)
+	ok(board, "the second one gets on there", M.state)
+	hop.call(3)
+	ok(await until(func() -> bool: return M.active == "", 10.0) and Game.done.has("water_taxi") and Game.money >= 110, "and the job is paid", [M.active, Game.money])
+	P.exit_vehicle(true)
+	await secs(0.3)
+	# new rooms
+	Game.money = 100
+	var I: Interiors = W.interiors
+	var use := func(kind: String, n: int) -> bool:
+		var r := I.find(kind)
+		var at: Vector3 = r.xf * (r.acts[n][1] as Vector3) + Vector3.UP * 0.1
+		W.stream_all_near(at)
+		P.teleport(at)
+		await secs(0.4)
+		var there: bool = P.current_interact.get("label", "") == r.acts[n][0]
+		if there: P.do_interact()
+		await secs(0.2)
+		return there
+	Game.energy = 40.0
+	ok(await use.call("bakery", 0) and absf(Game.energy - 85.0) < 1.0 and Game.money == 94, "the bakery sells warm buns", [Game.energy, Game.money])
+	var bus := AudioServer.get_bus_index("SFX")
+	var echo: AudioEffectReverb = AudioServer.get_bus_effect(bus, 0)
+	ok(AudioServer.is_bus_effect_enabled(bus, 0), "rooms have an echo")
+	var small := echo.room_size
+	P.teleport(I.find("lobby").xf * Vector3(0, 0.1, 8))
+	await secs(0.3)
+	ok(echo.room_size > small + 0.15, "a tower lobby more than a bakery", [small, echo.room_size])
+	P.teleport(Vector3(-110, 0.1, 40))
+	await secs(0.3)
+	ok(not AudioServer.is_bus_effect_enabled(bus, 0), "and the street has none")
+	Game.energy = 40.0
+	ok(await use.call("arcade", 2) and absf(Game.energy - 65.0) < 1.0 and Game.money == 90, "the cinema sells popcorn", [Game.energy, Game.money])
+	ok(await use.call("arcade", 0) and main.hud.overlay != null, "the arcade machine starts")
+	var g: LanternRun = main.hud.overlay.get_node_or_null("LanternRun")
+	main.hud.overlay.find_child("Play", true, false).pressed.emit()
+	ok(g != null and g.state == "play" and Game.money == 88, "for two dollars", Game.money)
+	g.set_process(false)
+	g.R.seed = 5
+	g.begin()
+	while g.state == "play" and g.t < 200.0: g.step(1.0 / 60.0, 0.0)
+	ok(g.state == "over", "doing nothing loses the game", [g.score, g.t])
+	# a simple player: heads for the nearest lantern, keeps away from buoys
+	var best := 0
+	for sd in 3:
+		g.R.seed = sd
+		g.begin()
+		while g.state == "play" and g.t < 150.0:
+			var want := g.x
+			var by := -INF
+			for q in g.things: if q[2] and q[1] < 10.9 and q[1] > by:
+				by = q[1]
+				want = q[0]
+			for q in g.things: if not q[2] and q[1] > 7.2 and q[1] < 11.3 and absf(q[0] - want) < 0.9: want = q[0] + (1.2 if want > q[0] else -1.2)
+			g.step(1.0 / 60.0, clampf((want - g.x) * 4.0, -1.0, 1.0))
+		best = maxi(best, g.score)
+		if g.score >= LanternRun.GOAL: break
+	ok(best >= LanternRun.GOAL, "the prize can be reached by playing sensibly", [best, g.t])
+	var paid := g.book()
+	var again := g.book()
+	ok(paid == LanternRun.PRIZE and again == 0 and Game.money == 88 + LanternRun.PRIZE and int(Game.stats.arcade_best) == g.score, "the prize is paid once and the record kept", [paid, again, Game.money])
+	var keep: Dictionary = JSON.parse_string(JSON.stringify(Game.to_dict()))
+	ok(int(keep.stats.arcade_best) == g.score, "the record is part of the save")
+	# always a way through
+	var tight := []
+	for sd in 40:
+		g.R.seed = 100 + sd
+		g.begin()
+		g.t = 80.0
+		for q in 40:
+			g.things.clear()
+			g._row()
+			for o in g.things: if not o[2] and absf(o[0] - g._gap) < 1.4: tight.append([sd, q])
+	ok(tight.is_empty(), "every row of buoys leaves a gap", tight.size())
+	main.hud.close()
+	ok(not P.frozen, "closing the machine gives control back")
+	# no building stands inside another one (a shop once filled a third of Rex's Garage)
+	var bs: Array[AABB] = []
+	for st in W.find_children("*", "StaticBody3D", true, false):
+		for so in st.get_shape_owners():
+			for q in st.shape_owner_get_shape_count(so):
+				var s: Shape3D = st.shape_owner_get_shape(so, q)
+				if s is BoxShape3D and s.size.y > 3.0 and minf(s.size.x, s.size.z) > 3.0:
+					bs.append((st.global_transform * st.shape_owner_get_transform(so)) * AABB(-s.size / 2, s.size))
+	var inside := []
+	for q in bs.size():
+		for r in q:
+			if maxf(bs[q].size.z, bs[r].size.z) > 500.0 or bs[q].get_center().distance_to(bs[r].get_center()) < 0.1: continue      # the ground, round tanks made of boxes
+			var x := bs[q].intersection(bs[r])
+			if minf(x.size.x, x.size.z) > 0.6 and x.size.y > 1.0: inside.append([bs[q], bs[r]])
+	ok(inside.is_empty() and bs.size() > 200, "no building stands inside another", [bs.size(), inside])
+	# sound: nothing keeps playing or holds a stream once released, and the wait is bounded
+	Audio.at("door", P.global_position)
+	Audio.play_track(0)
+	await secs(0.3)
+	Audio.release()
+	var held := 0
+	for p in Audio.find_children("*", "", true, false): if (p is AudioStreamPlayer or p is AudioStreamPlayer3D) and (p.playing or p.stream != null): held += 1
+	var t0 := Time.get_ticks_msec()
+	await Audio.settled()
+	ok(held == 0 and Time.get_ticks_msec() - t0 < 2000, "sounds are let go before the program ends", [held, Time.get_ticks_msec() - t0])
