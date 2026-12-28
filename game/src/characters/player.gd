@@ -8,6 +8,9 @@ const RUN := 5.1
 const SPRINT := 7.3
 const REACH := 2.05              ## highest ledge Kai can pull up to
 const JUMP := 4.6
+const EARLY := 0.14             ## seconds a jump is remembered before landing
+const LATE := 0.11              ## seconds a jump is still allowed after running off an edge
+const REACH_SWIM := 2.62        ## the same from the water, where the arms start higher
 const SNEAK := 1.15
 const TALL := 1.82
 const LOW := 1.42
@@ -201,7 +204,12 @@ func _physics_process(dt: float) -> void:
 	elif stamina > 50.0: winded = false
 	if sprinting: Game.energy = maxf(Game.TIRED, Game.energy - dt * 0.5)
 	var speed := ((SPRINT if sprinting else RUN) * lerpf(0.72, 1.0, smoothstep(Game.TIRED, 45.0, Game.energy)) if running else (SNEAK if crouched else WALK)) * (1.0 if iv.length() > 0.7 else maxf(0.45, iv.length()))
+	var pressed := not frozen and not photo_mode and (Input.is_action_just_pressed("jump") or _touch_jump)
 	if swimming:
+		if pressed and _climb_up(dir):       # out of the water onto a dock or a low quay
+			_touch_jump = false
+			swimming = false
+			return
 		speed *= 0.62
 		var target := dir * speed
 		velocity.x = move_toward(velocity.x, target.x, 5 * dt)
@@ -214,11 +222,16 @@ func _physics_process(dt: float) -> void:
 		velocity.x = move_toward(velocity.x, target.x, acc)
 		velocity.z = move_toward(velocity.z, target.z, acc)
 		velocity.y -= 9.81 * 1.35 * dt
-		var hop := not frozen and not photo_mode and (Input.is_action_just_pressed("jump") or _touch_jump)
+		# a press just before landing or just after leaving an edge still counts
+		_want_jump = EARLY if pressed else _want_jump - dt
+		var hop := _want_jump > 0.0
 		if hop and _air < 0.35 and _climb_up(dir):
+			_want_jump = 0.0
 			_touch_jump = false
 			return
-		if hop and is_on_floor() and set_crouch(false):
+		if hop and (is_on_floor() or _air < LATE) and set_crouch(false):
+			_want_jump = 0.0
+			_air = LATE
 			velocity.y = JUMP
 			floor_snap_length = 0.0
 		elif is_on_floor(): floor_snap_length = 0.35
@@ -234,6 +247,7 @@ func _physics_process(dt: float) -> void:
 	_animate(hv, dt)
 
 var _touch_jump := false
+var _want_jump := 0.0
 func touch_jump() -> void: _touch_jump = true
 
 ## Steps onto kerbs, benches and low walls when walking into them.
@@ -257,7 +271,8 @@ func _climb_up(dir: Vector3) -> bool:
 	f = Vector3(f.x, 0, f.z).normalized()
 	var sp := get_world_3d().direct_space_state
 	var wall := {}
-	for h: float in [0.6, 1.1, 1.6]:
+	var most := REACH_SWIM if swimming else REACH
+	for h: float in ([1.4, 1.8, 2.1, 2.3] if swimming else [0.6, 1.1, 1.6]):
 		var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * h, global_position + Vector3.UP * h + f * 0.95, 1)
 		var hit := sp.intersect_ray(q)
 		if hit and absf(hit.normal.y) < 0.35 and (wall.is_empty() or _flat(hit.position) < _flat(wall.position)): wall = hit
@@ -265,13 +280,13 @@ func _climb_up(dir: Vector3) -> bool:
 	f = -Vector3(wall.normal.x, 0, wall.normal.z).normalized()
 	for reach: float in [0.35, 0.95]:           # onto it, or over it
 		var over: Vector3 = Vector3(wall.position.x, global_position.y, wall.position.z) + f * reach
-		var top := _floor(over, REACH + 0.3)
+		var top := _floor(over, most + 0.3)
 		if is_nan(top): continue
 		var up := top - global_position.y
-		if up > REACH or up < -1.0 or (reach < 0.5 and up < 0.5): continue
+		if up > most or up < -1.0 or (reach < 0.5 and up < 0.5): continue
 		var lip := maxf(up, 0.0)
 		if reach > 0.5:                         # height of the obstacle itself
-			var crest := _floor(Vector3(wall.position.x, global_position.y, wall.position.z) + f * 0.04, REACH + 0.3)
+			var crest := _floor(Vector3(wall.position.x, global_position.y, wall.position.z) + f * 0.04, most + 0.3)
 			if is_nan(crest) or crest - global_position.y > 1.35: continue
 			lip = maxf(lip, crest - global_position.y)
 		var goal := Vector3(over.x, top + 0.02, over.z)
@@ -329,8 +344,19 @@ func _animate(hv: float, dt: float) -> void:
 	_step += hv * dt
 	if _step > (0.78 if hv < 2.6 else 1.55):
 		_step = 0.0
-		var sand := Key.is_sand(global_position)
-		Audio.at(("sand_%d" if sand else "step_%d") % (randi() % 4), global_position, -20.0 if crouched else (-11.0 if hv < 2.6 else -6.0))
+		var db := -20.0 if crouched else (-11.0 if hv < 2.6 else -6.0)
+		var on := surface()
+		Audio.at("%s_%d" % [on, randi() % 4], global_position, db)
+		if Game.wet > 0.5 and on != "sand" and Game.world.interiors.here.is_empty(): Audio.at("puddle_%d" % (randi() % 2), global_position, db - 5.0)
+
+## What Kai walks on, for the sound of the steps.
+func surface() -> String:
+	var r: Dictionary = Game.world.interiors.here
+	if not r.is_empty(): return "wood" if r.kind in ["home", "clothes", "bakery"] else "step"
+	var p := global_position
+	if Key.is_sand(p): return "sand"
+	if Key.on_dock(p) or (p.x > 9.0 and p.x < 330.0 and absf(p.z - City.PIER_Z) < 4.2): return "wood"
+	return "step"
 
 func teleport(p: Vector3, y := NAN) -> void:
 	if vehicle: exit_vehicle(true)
@@ -641,6 +667,21 @@ func _find_interact() -> void:
 	var bd := INF
 	for i in Game.world.interact:
 		var d: float = global_position.distance_to(i.pos)
-		if d < i.r and d < bd and (not i.when.is_valid() or i.when.call()):
+		if d >= i.r: continue
+		var to: Vector3 = i.pos - global_position
+		to.y = 0.0
+		# of two things within reach the one Kai looks at wins
+		if to.length() > 0.3: d -= 0.7 * to.normalized().dot(-global_basis.z)
+		if d < bd and (not i.when.is_valid() or i.when.call()) and can_reach(i.pos):
 			bd = d
 			current_interact = i
+
+## False when a wall stands between Kai and the thing. A counter or a low rail does not count.
+func can_reach(p: Vector3) -> bool:
+	if swimming: return true
+	var from := global_position + Vector3.UP * 1.45
+	var to := Vector3(p.x, maxf(p.y, global_position.y) + 1.45, p.z)
+	var q := PhysicsRayQueryParameters3D.create(from, to, 1)
+	q.exclude = [get_rid()]
+	var h := get_world_3d().direct_space_state.intersect_ray(q)
+	return h.is_empty() or h.position.distance_to(to) < 1.1

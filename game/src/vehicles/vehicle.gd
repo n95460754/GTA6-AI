@@ -314,6 +314,7 @@ func _physics_process(dt: float) -> void:
 	# steering: slower and shallower at speed, with natural self-centring
 	var lock: float = spec.steer / (1.0 + maxf(0.0, absf(v) - 4.0) * 0.062)
 	_steer = move_toward(_steer, -_str * lock, dt * (2.4 if absf(_str) > 0.05 else 3.4) * (0.5 + lock))
+	var pull: float = 0.022 * (1.0 - smoothstep(0.0, 35.0, health)) * (1.0 if spec.m > 1500.0 else -1.0)      # bent steering drags to one side
 	# pedal logic: brake becomes reverse when stopped
 	var gas := _gas
 	var brake := _brk
@@ -324,6 +325,7 @@ func _physics_process(dt: float) -> void:
 	elif _brk > 0.05 and v < 0.8 and _gas < 0.05: gear = 0; rev = true; gas = _brk; brake = 0.0
 	if driver == null: brake = maxf(brake, 0.6)
 	if in_water or health <= 0.0: gas = 0.0
+	gas *= lerpf(0.55, 1.0, smoothstep(5.0, 60.0, health))          # a battered engine pulls less
 	var ratio: float = (3.6 if rev else spec.gears[gear - 1]) * spec.fin
 	var wr: float = wheels[0].r
 	var wheel_rpm := absf(v) / wr * 9.549
@@ -364,7 +366,7 @@ func _physics_process(dt: float) -> void:
 		w.comp = comp
 		apply_force(up * fz, off)
 		var b := global_basis
-		if w.front: b = Basis(up, _steer) * b
+		if w.front: b = Basis(up, _steer + pull) * b
 		var n: Vector3 = h.normal
 		var fw := (-b.z).slide(n).normalized()
 		var rt := fw.cross(n)
@@ -377,13 +379,17 @@ func _physics_process(dt: float) -> void:
 		var fy := -vs * share / dt * 0.42
 		var fx := eng_brake * 0.25
 		if spec.drive == "a" or (spec.drive == "f") == w.front: fx += drive / driven
-		fx -= clampf(vl * share / dt * 0.6, -1.0, 1.0) * lim * brake * (1.05 if w.front else 0.80) if absf(vl) > 0.02 else 0.0
+		fx -= clampf(vl * share / dt * 0.6, -1.0, 1.0) * lim * brake * (0.99 if w.front else 0.80) if absf(vl) > 0.02 else 0.0
 		if sand: fx -= vl * mass * 0.10
 		var limy := lim
 		if _hand and not w.front:
 			fx = -clampf(vl * share / dt * 0.5, -lim * 0.75, lim * 0.75)
 			limy = lim * 0.42
 		if driver == null and brake > 0.0 and absf(v) < 0.6: fx = -vl * share / dt * 0.35
+		# anti-lock brakes: keep enough grip to steer around what one is braking for
+		if brake > 0.0 and driver and not (_hand and not w.front):
+			var room := sqrt(maxf(0.12, 1.0 - pow(minf(absf(fy) / maxf(limy, 1.0), 1.0), 2.0)))
+			fx = clampf(fx, -lim * room, lim * room)
 		var want := Vector2(fx, fy)
 		var cap := Vector2(fx / maxf(lim, 1.0), fy / maxf(limy, 1.0)).length()
 		if cap > 1.0:

@@ -225,6 +225,7 @@ func _physics_process(dt: float) -> void:
 	# keeps itself upright unless it is thrown right over
 	if afloat > 0.2: apply_torque(up.cross(Vector3.UP) * g * 0.30 * spec.W)
 	_moored(dt)
+	_dock(dt)
 	_edge_of_the_map()
 	rpm = lerpf(rpm, 750.0 + absf(_thr) * (spec.red - 750.0) * (0.45 + 0.5 * minf(s, 1.0) + (0.1 if bite < 0.3 else 0.0)), 1.0 - exp(-5.0 * dt))
 	if afloat == 0.0 and global_position.y < -20.0: to_road()
@@ -237,12 +238,46 @@ func _moored(dt: float) -> void:
 		moor = Vector3.INF
 		return
 	if moor == Vector3.INF:
-		if linear_velocity.length() < 1.6: moor = global_position
+		if linear_velocity.length() < 1.6:
+			moor = global_position
+			_slip = berth()
+			if _slip != Transform3D(): moor = _slip.origin
 		apply_central_force(-Vector3(linear_velocity.x, 0, linear_velocity.z) * mass * 0.8)
 		return
 	var d := Vector3(moor.x - global_position.x, 0, moor.z - global_position.z)
 	apply_central_force(d.limit_length(2.0) * mass * 0.9 - Vector3(linear_velocity.x, 0, linear_velocity.z) * mass * 1.6)
 	angular_velocity.y *= exp(-2.0 * dt)
+	if _slip != Transform3D(): _square_up(_slip, 0.8)
+var _slip := Transform3D()   ## berth the empty boat is tied up in
+
+## The free berth this boat is floating into, or an empty transform.
+func berth() -> Transform3D:
+	for b in Game.world.harbour.berths:
+		var o: Vector3 = b[0].origin
+		if Vector2(o.x - global_position.x, o.z - global_position.z).length() < 4.6 and Game.world.harbour._free(o, self): return b[0]
+	return Transform3D()
+
+## Turns the hull parallel to the dock, whichever end points out to sea.
+func _square_up(t: Transform3D, k: float) -> void:
+	var off := wrapf(t.basis.get_euler().y - global_rotation.y, -PI / 2, PI / 2)
+	apply_torque(Vector3.UP * (off * 1.6 - angular_velocity.y * 1.8) * k * mass * spec.L * spec.L / 12.0)
+
+## Hands off the throttle next to a free berth: lines and fenders bring the boat alongside.
+func _dock(dt: float) -> void:
+	docking = false
+	if driver == null or _gas > 0.05 or _brk > 0.05 or linear_velocity.length() > 3.2: return
+	_look -= dt
+	if _look <= 0.0:
+		_look = 0.3
+		_near = berth()
+	if _near == Transform3D(): return
+	docking = true
+	var d := Vector3(_near.origin.x - global_position.x, 0, _near.origin.z - global_position.z)
+	apply_central_force((d.limit_length(2.0) * 0.45 - Vector3(linear_velocity.x, 0, linear_velocity.z) * 0.6) * mass)
+	_square_up(_near, 0.7)
+var docking := false
+var _look := 0.0
+var _near := Transform3D()
 
 ## A current turns boats back before they reach the end of the world.
 func _edge_of_the_map() -> void:
