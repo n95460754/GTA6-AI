@@ -19,12 +19,13 @@ float cloud(vec2 p) {
 
 void sky() {
 	vec3 d = EYEDIR;
-	float h = max(d.y, 0.0);
+	float h = clamp(d.y, 0.0, 1.0);
 	float s = sun_dir.y;
 	float day = smoothstep(-0.06, 0.28, s);
 	float gold = smoothstep(-0.20, 0.02, s) * (1.0 - smoothstep(0.08, 0.42, s));
 	float az = dot(normalize(d.xz + 1e-5), normalize(sun_dir.xz + 1e-5)) * 0.5 + 0.5;
-	float mu = max(dot(d, sun_dir), 0.0);
+	az = clamp(az, 0.0, 1.0);
+	float mu = clamp(dot(d, sun_dir), 0.0, 1.0);
 
 	vec3 zen = mix(vec3(0.0035, 0.006, 0.016), vec3(0.085, 0.215, 0.52), day);
 	zen = mix(zen, vec3(0.10, 0.13, 0.30), gold * 0.75);
@@ -35,7 +36,7 @@ void sky() {
 	vec3 col = mix(zen, hor, k);
 	col += vec3(1.0, 0.36, 0.42) * gold * 0.16 * pow(1.0 - h, 1.6) * az;                    // pink band
 	col += mix(vec3(1.0, 0.42, 0.14), vec3(1.0, 0.88, 0.70), day) * (pow(mu, 7.0) * 0.16 + pow(mu, 90.0) * 0.5) * smoothstep(-0.16, 0.05, s);
-	col += vec3(0.10, 0.062, 0.035) * pow(1.0 - h, 9.0) * (1.0 - day) * (0.35 + 0.65 * smoothstep(0.3, -0.9, d.x)); // city glow inland
+	col += vec3(0.10, 0.062, 0.035) * pow(1.0 - h, 9.0) * (1.0 - day) * (0.35 + 0.65 * (1.0 - smoothstep(-0.9, 0.3, d.x))); // city glow inland
 
 	float over = smoothstep(0.55, 1.0, cloud_cover);
 	vec3 grey = mix(vec3(0.010, 0.011, 0.016), vec3(0.34, 0.37, 0.41), day) + vec3(0.12, 0.07, 0.05) * gold;
@@ -43,7 +44,7 @@ void sky() {
 
 	if (!AT_CUBEMAP_PASS) {
 		vec3 q = floor(d * 260.0);
-		float st = step(0.9975, hash(q)) * smoothstep(0.55, 0.0, length(fract(d * 260.0) - 0.5));
+		float st = step(0.9975, hash(q)) * (1.0 - smoothstep(0.0, 0.55, length(fract(d * 260.0) - 0.5)));
 		col += st * (0.4 + hash(q + 3.0)) * (1.0 - day) * (1.0 - gold) * smoothstep(0.02, 0.25, d.y) * (1.0 - over);
 		float md = dot(d, moon_dir);
 		float disc = smoothstep(0.99985, 0.99990, md);
@@ -70,4 +71,7 @@ void sky() {
 	col += vec3(0.25, 0.28, 0.38) * flash * 0.5;
 	COLOR = d.y < 0.0 ? mix(hor, hor * 0.35, min(1.0, -d.y * 4.0)) * (1.0 - over * 0.4) : col;
 	COLOR = mix(COLOR, haze.rgb, haze.a * (1.0 - smoothstep(0.05, 0.75, d.y) * 0.65));
+	// One broken number here spoils the light of the whole city: fog and reflections read this picture.
+	// Seen on Windows with Direct3D 12, where whole evenings went white or black.
+	COLOR = clamp(COLOR, vec3(0.0), vec3(24.0));
 }

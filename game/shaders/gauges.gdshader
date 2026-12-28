@@ -17,17 +17,17 @@ vec3 dial(vec2 p, float v, float red, vec2 px) {
 		float t = a / SPAN;
 		float maj = abs(fract(t * 8.0 + 0.5) - 0.5) / 8.0 * SPAN * r;
 		float mn = abs(fract(t * 40.0 + 0.5) - 0.5) / 40.0 * SPAN * r;
-		float tick = smoothstep(0.022 + w, 0.022, maj) * step(0.70, r) * step(r, 0.92) + 0.6 * smoothstep(0.009 + w, 0.009, mn) * step(0.82, r) * step(r, 0.92);
+		float tick = (1.0 - smoothstep(0.022, 0.022 + w, maj)) * step(0.70, r) * step(r, 0.92) + 0.6 * (1.0 - smoothstep(0.009, 0.009 + w, mn)) * step(0.82, r) * step(r, 0.92);
 		c += tick * (t > red ? vec3(1.0, 0.10, 0.05) : vec3(0.95, 0.90, 0.80));
-		c += smoothstep(0.03 + w, 0.03, abs(r - 0.955)) * (t > red ? vec3(0.9, 0.08, 0.04) : vec3(0.16, 0.20, 0.22));
+		c += (1.0 - smoothstep(0.03, 0.03 + w, abs(r - 0.955))) * (t > red ? vec3(0.9, 0.08, 0.04) : vec3(0.16, 0.20, 0.22));
 	}
 	float na = A0 - clamp(v, 0.0, 1.0) * SPAN;
 	vec2 n = vec2(cos(na), sin(na));
 	float along = dot(p, n);
 	float side = abs(dot(p, vec2(-n.y, n.x)));
-	float needle = smoothstep(0.035 + w, 0.030, side + along * 0.012) * step(-0.12, along) * step(along, 0.84);
+	float needle = (1.0 - smoothstep(0.030, 0.035 + w, side + along * 0.012)) * step(-0.12, along) * step(along, 0.84);
 	c = mix(c, vec3(1.0, 0.32, 0.10) * 1.5, needle);
-	return mix(c, vec3(0.05), smoothstep(0.12 + w, 0.12, r));
+	return mix(c, vec3(0.05), (1.0 - smoothstep(0.12, 0.12 + w, r)));
 }
 void fragment() {
 	vec2 q = (UV - 0.5) * vec2(2.55, -1.0) * 2.06;

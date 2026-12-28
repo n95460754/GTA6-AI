@@ -23,7 +23,7 @@ void fragment() {
 	a = mix(a, vec3(clamp(lum * 1.6, 0.0, 1.1)), flatten) * COLOR.rgb;
 	a *= mix(1.0, 0.80 + 0.36 * n, 0.8);
 	float drip = texture(noise_tex, vec2((wp.x + wp.z) * 0.21, wp.y * 0.018)).r;
-	a *= 1.0 - grime * (smoothstep(1.3, 0.0, wp.y - 0.15) * 0.34 * n + smoothstep(0.52, 0.80, drip) * 0.22);
+	a *= 1.0 - grime * ((1.0 - smoothstep(0.0, 1.3, wp.y - 0.15)) * 0.34 * n + smoothstep(0.52, 0.80, drip) * 0.22);
 	float wet = wetness * (1.0 - dry);
 	ALBEDO = a * lift * mix(1.0, 0.66, wet);
 	NORMAL_MAP = texture(nor, u).rgb;

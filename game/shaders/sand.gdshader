@@ -15,8 +15,8 @@ void fragment() {
 	a = mix(a, vec3(dot(a, vec3(0.33))), 0.25) * vec3(1.20, 1.10, 0.94) * mix(0.86, 1.14, big);
 	float wash = 0.5 + 0.5 * sin(t_ * 0.95 + p.y * 0.035 + texture(noise_tex, p * 0.01).r * 9.0);
 	float hgt = wp.y - sea;
-	float wet = clamp(smoothstep(0.62, 0.10, hgt - wash * 0.10 - big * 0.18) + wetness * 0.7, 0.0, 1.0);
-	float film = smoothstep(0.20, 0.03, hgt - wash * 0.12);
+	float wet = clamp((1.0 - smoothstep(0.10, 0.62, hgt - wash * 0.10 - big * 0.18)) + wetness * 0.7, 0.0, 1.0);
+	float film = (1.0 - smoothstep(0.03, 0.20, hgt - wash * 0.12));
 	ALBEDO = a * mix(1.0, 0.47, wet);
 	NORMAL_MAP = texture(nor, p * 0.35).rgb;
 	NORMAL_MAP_DEPTH = mix(1.1, 0.15, max(film, wet * 0.5));
