@@ -705,10 +705,10 @@ func _e() -> void:
 	for q in 2: await _key("camera")
 	for q in 4: await get_tree().process_frame
 	ok(P.first_person() and P.cam.global_position.distance_to(P.global_position + Vector3.UP * 1.66) < 0.15, "first person on foot", P.cam.global_position - P.global_position)
-	ok(P.human.body.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY, "body keeps only its shadow in first person")
+	ok(not P.human.body.visible and P.human.shade.visible, "body keeps only its shadow in first person")
 	P.cam_mode = 0
 	for q in 4: await get_tree().process_frame
-	ok(P.human.body.visible and P.human.body.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON, "body returns in third person")
+	ok(P.human.body.visible and P.human.shade.visible, "body returns in third person")
 	# press once to run
 	Settings.v.toggle_run = 1
 	P.touch_move = Vector2(0, -1)

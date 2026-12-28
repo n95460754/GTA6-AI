@@ -14,6 +14,7 @@ var model: Node3D
 var ap: AnimationPlayer
 var skel: Skeleton3D
 var body: MeshInstance3D
+var shade: MeshInstance3D       ## draws the shadow of the body, see ShadowKit
 var id := ""
 var current := ""
 
@@ -36,6 +37,7 @@ func load_model(who: String) -> void:
 	skel = model.find_children("*", "Skeleton3D", true, false)[0]
 	body = model.find_children("*", "MeshInstance3D", true, false)[0]
 	body.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	shade = body.get_parent().get_node("Shadow")
 	ap.playback_default_blend_time = 0.22
 	current = ""
 	play("idle")
@@ -65,7 +67,7 @@ static func _prepare(t: Node) -> void:
 		var m := mi.mesh.surface_get_material(i) as BaseMaterial3D
 		if m == null: continue
 		m = m.duplicate()
-		var n := m.resource_name
+		var n := m.resource_name.get_slice(".", 0)       # the exporter numbers them: skin.004
 		if n.begins_with("hair"):
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 			m.alpha_scissor_threshold = 0.42 if n == "hair" else 0.25
@@ -86,6 +88,12 @@ static func _prepare(t: Node) -> void:
 		else:
 			m.cull_mode = BaseMaterial3D.CULL_DISABLED
 		mi.mesh.surface_set_material(i, m)
+	var sh := ShadowKit.caster(ShadowKit.merged("", [[mi.mesh, Transform3D.IDENTITY]]))
+	sh.skin = mi.skin
+	sh.skeleton = mi.skeleton
+	sh.transform = mi.transform
+	mi.get_parent().add_child(sh)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func play(a: String, speed := 1.0, blend := 0.22) -> void:
 	if ap == null: return

@@ -54,9 +54,32 @@ func prop(n: String, p: Vector3, yaw := 0.0, sc := 1.0) -> void:
 func sign_at(t: String, p: Vector3, yaw: float, h: float, col: Color, script := false) -> void:
 	signs.append([t, xf * Transform3D(Basis(Vector3.UP, yaw), p), h, col, script])
 
-func build(mats: Dictionary) -> ArrayMesh:
+const INDOORS := ["in_wood", "in_wall", "in_steel", "in_tiles"]
+const NO_SHADOW := ["glass_rail", "neon", "lamp", "pool"]
+## Everything that casts a shadow as one or two plain surfaces, see ShadowKit.
+func build_shadow() -> ArrayMesh:
+	var am := ArrayMesh.new()
+	for both in [false, true]:
+		var V := PackedVector3Array()
+		var I := PackedInt32Array()
+		for m in s:
+			if m in NO_SHADOW or (m == "fabric") != both: continue
+			var at := V.size()
+			V.append_array(s[m][0])
+			for i in s[m][5]: I.append(at + i)
+		if V.is_empty(): continue
+		var a := []
+		a.resize(Mesh.ARRAY_MAX)
+		a[Mesh.ARRAY_VERTEX] = V; a[Mesh.ARRAY_INDEX] = I
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		am.surface_set_material(am.get_surface_count() - 1, ShadowKit.solid() if both else ShadowKit.solid_one_sided())
+	return am
+
+## only: 0 everything, 1 without the furnishing of rooms, 2 nothing but that
+func build(mats: Dictionary, only := 0) -> ArrayMesh:
 	var am := ArrayMesh.new()
 	for m in s:
+		if only > 0 and (m in INDOORS) != (only == 2): continue
 		var k: Array = s[m]
 		var a := []
 		a.resize(Mesh.ARRAY_MAX)

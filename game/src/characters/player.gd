@@ -654,8 +654,8 @@ var _eye := 0.0
 
 ## In first person the body keeps its shadow but is not drawn.
 func _show_body(on: bool) -> void:
-	human.body.visible = on or not inside_car()
-	human.body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	human.body.visible = on
+	human.shade.visible = on or not inside_car()
 
 func _apply_fov(f: float, dt: float) -> void:
 	_fov = lerpf(_fov, f, 1.0 - exp(-4.0 * dt))

@@ -4,6 +4,7 @@ extends Node3D
 signal progress(p: float, what: String)
 
 const PROP_RANGE := {"palm_a": 620.0, "palm_b": 620.0, "palm_c": 460.0, "palm_fan": 620.0, "lamp": 330.0, "lamp_small": 200.0, "boat": 500.0, "covered_car": 180.0}
+const ROOM_RANGE := 170.0        ## furniture and inner walls, measured to the middle of a block
 const POSTCARDS := [Vector3(126, 1.3, 153), Vector3(48, 0.9, -170), Vector3(-148, 1.2, 250), Vector3(-290, 1.2, -328), Vector3(-398, 1.2, 388), Vector3(55, 0.6, 385), Vector3(-137, 1.2, -135),
 	Vector3(-290, 1.2, 72), Vector3(-360, 1.2, 60), Vector3(-56, 1.2, -225), Vector3(6, 1.2, -395), Vector3(-200, 1.2, 210),
 	Vector3(39.5, 1.2, 603), Vector3(-51, 1.2, 480), Vector3(-260, 1.2, 420), Vector3(-262, 1.2, 588),
@@ -130,9 +131,19 @@ func _commit(k: MeshKit, collide: bool) -> Node3D:
 	var n := Node3D.new()
 	add_child(n)
 	var mi := MeshInstance3D.new()
-	mi.mesh = k.build(Mats.m)
+	mi.mesh = k.build(Mats.m, 1)
 	mi.gi_mode = GeometryInstance3D.GI_MODE_STATIC
 	n.add_child(mi)
+	if not k.s.is_empty():
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.add_child(ShadowKit.caster(k.build_shadow()))
+		var inside := k.build(Mats.m, 2)
+		if inside.get_surface_count() > 0:       # nobody sees furniture from the next district
+			var fi := MeshInstance3D.new()
+			fi.mesh = inside
+			fi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			fi.visibility_range_end = ROOM_RANGE
+			n.add_child(fi)
 	if collide and not (k.solids.is_empty() and k.faces.is_empty()):
 		var b := StaticBody3D.new()
 		if not k.faces.is_empty():
@@ -230,6 +241,22 @@ func _make_props(list: Array) -> Node3D:
 		mi.visibility_range_end = PROP_RANGE.get(k, 140.0) * float(Settings.v.view)
 		if not PROP_RANGE.has(k): mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		n.add_child(mi)
+		# items with several materials get one joined shadow; small ones cast none in the distance
+		var small := not PROP_RANGE.has(k)
+		var shade := ShadowKit.merged("prop_" + k, [[mm.mesh, Transform3D.IDENTITY]])
+		if small or shade.get_surface_count() < mm.mesh.get_surface_count():
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var sm := MultiMesh.new()
+			sm.transform_format = MultiMesh.TRANSFORM_3D
+			sm.mesh = shade
+			sm.instance_count = mm.instance_count
+			sm.buffer = mm.buffer
+			var si := MultiMeshInstance3D.new()
+			si.multimesh = sm
+			si.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			si.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+			si.visibility_range_end = 95.0 * float(Settings.v.view) if small else mi.visibility_range_end
+			n.add_child(si)
 	return n
 
 func _grid(xs: PackedFloat32Array, zs: PackedFloat32Array, h: Callable, mat: Material, collide := false) -> MeshInstance3D:
@@ -431,6 +458,7 @@ func apply_quality() -> void:
 	env.adjustment_saturation = 1.12
 	env.adjustment_brightness = s.brightness
 	sun.shadow_enabled = s.shadows > 0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if s.shadows > 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = [0.0, 60.0, 110.0, 180.0, 260.0][clampi(int(s.shadows), 0, 4)]
 	sky_mat.set_shader_parameter("cloud_quality", float(s.clouds))
 	rain.amount_ratio = 1.0 if s.post > 0 else 0.4

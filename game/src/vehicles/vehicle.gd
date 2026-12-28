@@ -103,6 +103,19 @@ static func visual(kind: String, col: Color) -> Dictionary:
 		elif nm.length() == 2:
 			var p := Vector3(-mi.position.x, mi.position.y, -mi.position.z)
 			out.wheels.append({"node": mi, "pos": p, "r": mi.position.y, "front": p.z < 0.0})
+	# one joined shadow for body and wheels; an open door still casts its own
+	var parts: Array = []
+	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if mi == out.get("steering"): continue
+		var at := mi.transform
+		var up := mi.get_parent()
+		while up != n:
+			at = up.transform * at
+			up = up.get_parent()
+		parts.append([mi.mesh, at])
+	out.shade = ShadowKit.caster(ShadowKit.merged(kind, parts))
+	n.add_child(out.shade)
 	out.lamps = _lamp_nodes(kind, n, out.body)
 	var s := n.find_child("DriverSeat", true, false) as Node3D
 	out.seat = Vector3(-s.position.x, s.position.y, -s.position.z)
