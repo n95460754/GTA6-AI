@@ -2846,3 +2846,68 @@ func _p() -> void:
 	ok(is_instance_valid(own) and own.id == "mesa" and own.rim == 3 and own.tint == 1, "with the car and its extras", [own.id, own.rim, own.tint] if is_instance_valid(own) else "none")
 	ok(M.active == "checkpoint_coast" and int(M.state.i) == 4, "at the same checkpoint", M.state)
 	ok(Game.weather == "Overcast", "under the same sky")
+	# every panel can be worked without a mouse: something has the focus and the arrow keys reach every control
+	main.hud.close()
+	M.stop()
+	var stuck := []
+	var walk_panel := func(name: String) -> void:
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var o: Control = main.hud.overlay
+		var first := get_viewport().gui_get_focus_owner()
+		if o == null or first == null or not o.is_ancestor_of(first):
+			stuck.append([name, "no focus"])
+			return
+		var found := {first: true}
+		var next := [first]
+		while not next.is_empty():
+			var c: Control = next.pop_back()
+			for side in [SIDE_TOP, SIDE_BOTTOM, SIDE_LEFT, SIDE_RIGHT]:
+				var n := c.find_valid_focus_neighbor(side)
+				if n and not found.has(n):
+					found[n] = true
+					next.append(n)
+		for b: Control in o.find_children("*", "Control", true, false):
+			if b.is_visible_in_tree() and b.focus_mode == Control.FOCUS_ALL and not (b is BaseButton and b.disabled) and not found.has(b): stuck.append([name, b.get("text") if b is Button else b.get_class()])
+	for t in ["settings", "progress", "help", "save", "load", ""]:
+		main.hud.open_pause(t)
+		await walk_panel.call("pause " + t)
+		main.hud.close()
+	for t in ["clothes", "garage", "motors", "wardrobe"]:
+		main.hud.open_shop(t)
+		await walk_panel.call("shop " + t)
+		main.hud.close()
+	main.hud.open_pause("settings")
+	var sp: SettingsPanel = main.hud.overlay.find_children("*", "SettingsPanel", true, false)[0]
+	for t in SettingsPanel.TABS:
+		sp.tab = t
+		sp._fill()
+		await walk_panel.call("settings " + str(t))
+	main.hud.close()
+	ok(stuck.is_empty(), "every menu works with arrow keys or a gamepad alone", stuck)
+	# a repeated sound also plays the sample at loop_end, so that one must exist (it crashed the Android version)
+	var outside := []
+	var looped := 0
+	for snd in ResourceLoader.list_directory(Audio.DIR):
+		if not snd.ends_with(".wav"): continue
+		var w: AudioStreamWAV = Audio.stream(snd.trim_suffix(".wav"), true)
+		looped += 1
+		if w.loop_end >= roundi(w.get_length() * w.mix_rate) or w.loop_end < 100: outside.append([snd, w.loop_end])
+	ok(looped > 30 and outside.is_empty(), "no repeated sound reads behind its end", [looped, outside])
+	# loudness, measured on the samples that leave the mixer; what it sounds like is for ears to judge
+	var cap := AudioEffectCapture.new()
+	AudioServer.add_bus_effect(0, cap)
+	cap.clear_buffer()
+	for q in 12: Audio.ui("cash", 12.0)
+	for q in 8: Audio.at("horn", P.global_position, 12.0)
+	var peak := 0.0
+	var heard := 0
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 1500:
+		await get_tree().process_frame
+		var n := cap.get_frames_available()
+		if n > 0:
+			for v in cap.get_buffer(n): peak = maxf(peak, maxf(absf(v.x), absf(v.y)))
+			heard += n
+	AudioServer.remove_bus_effect(0, AudioServer.get_bus_effect_count(0) - 1)
+	ok(heard > 1000 and peak > 0.2 and peak <= db_to_linear(-0.9), "twenty loud sounds at once stay below the limit", [heard, peak])

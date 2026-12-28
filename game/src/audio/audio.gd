@@ -54,7 +54,8 @@ func stream(n: String, loop := false) -> AudioStream:
 		if s is AudioStreamWAV:
 			s.loop_mode = AudioStreamWAV.LOOP_FORWARD
 			s.loop_begin = 0
-			s.loop_end = int(s.get_length() * s.mix_rate)
+			# the engine plays this sample too: one more would be read from behind the end of the file, which stops the app on Android
+			s.loop_end = roundi(s.get_length() * s.mix_rate) - 1
 		elif s is AudioStreamOggVorbis:
 			s.loop = true
 	_cache[key] = s
