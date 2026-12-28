@@ -94,6 +94,9 @@ jobs:
       - name: Start the exported game in a window
         if: matrix.machine == 'macos-latest'        # the Intel machine offers no graphics at all, Godot stops before the game
         run: Scripts/try_export.sh "$GAME" window
+      - name: Start it again, now with the shaders already prepared
+        if: matrix.machine == 'macos-latest'
+        run: Scripts/try_export.sh "$GAME" window
       - name: Install Godot
         run: |
           curl -fsSLO "$BASE/Godot_v${GODOT_VERSION}_macos.$(uname -m).zip"

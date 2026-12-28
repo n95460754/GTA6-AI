@@ -9,10 +9,10 @@ log="$PWD/run-logs/$how.log"
 args=(--log-file "$log"); [ "$how" = headless ] && args+=(--headless) || args+=(--resolution 960x540 --windowed)
 extra=(); [ "$how" = window ] && extra=("shots=$PWD/run-logs") 
 [ "$(uname -o 2>/dev/null)" = Msys ] && [ "$how" = window ] && extra=("shots=$(cygpath -m "$PWD/run-logs")")
-code=0
+code=0; SECONDS=0
 timeout 900 "$game" "${args[@]}" -- --benchmark secs=1 ${extra[@]+"${extra[@]}"} >"run-logs/$how.out" 2>&1 || code=$?
 cat "$log" 2>/dev/null | grep -vE '^\s*$' | head -60
-echo "exit code $code"
+echo "exit code $code after $SECONDS s"
 [ $code = 0 ] || { tail -20 "run-logs/$how.out"; exit 1; }
 grep -q "BENCH report" "$log" || { echo "the benchmark did not finish"; exit 1; }
 if grep -E "SCRIPT ERROR|still in use|were leaked" "$log"; then exit 1; fi
