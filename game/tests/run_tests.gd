@@ -2914,6 +2914,48 @@ func _p() -> void:
 			var scr: GDScript = load(d + "/" + file)
 			if scr == null or not scr.can_instantiate(): broken.append(file)
 	ok(read > 30 and broken.is_empty(), "every script of the game can be loaded", [read, broken])
+	# the film layer: copies, worn paint, mirror, sign lights, beams and grading
+	var L: Looks = Game.world.looks
+	ok(L.copies() > 5000, "streets are dressed with thousands of copies", L.copies())
+	var opts := Settings.v.duplicate(true)
+	Settings.v.merge({"mirror": 1, "beams": 1, "film": 1, "view": 0.8, "density": 1.0}, true)
+	Settings.changed.emit()
+	var beams_on := get_tree().get_nodes_in_group("light_beam").filter(func(n: Node) -> bool: return n.visible).size()
+	ok(beams_on > 1 and L.film.visible and Game.world.env.adjustment_color_correction != null and L.mirror != null, "film look, beams and mirror switch on", beams_on)
+	var see := Transform3D(Basis.from_euler(Vector3(-0.3, 0.8, 0.0)), Vector3(3, 2, -5))
+	var under := Looks.reflect(see)
+	var spot := Vector3(-4, 0, -11)           # a point on the road lies at the same height of both pictures, left and right swapped
+	var p1 := see.affine_inverse() * spot
+	var p2 := under.affine_inverse() * spot
+	ok(under.basis.determinant() > 0.99 and p1.distance_to(p2 * Vector3(-1, 1, 1)) < 0.001, "the mirror looks at the same point of the road", [p1, p2])
+	var clock_was: float = Game.clock
+	var wet_was: float = Game.wet
+	Game.clock = 23.0
+	P.teleport(Vector3(-101, 0.2, 40), 2.9)
+	await secs(1.2)
+	var glowing := L._glow.filter(func(l: OmniLight3D) -> bool: return l.visible and l.light_energy > 0.0).size()
+	ok(glowing > 0 and L.strength > 0.3 and L.mirror.render_target_update_mode == SubViewport.UPDATE_ALWAYS, "after dark signs light the street and the road mirrors it", [glowing, L.strength])
+	Game.clock = 12.0
+	Game.wet = 0.0
+	await secs(0.6)
+	ok(L.mirror.render_target_update_mode == SubViewport.UPDATE_DISABLED, "a dry street by day costs no second picture", L.strength)
+	Game.clock = clock_was
+	Game.wet = wet_was
+	Settings.v.merge({"mirror": 0, "beams": 0, "film": 0}, true)
+	Settings.changed.emit()
+	await get_tree().process_frame
+	ok(L.mirror == null and not L.film.visible and Game.world.env.adjustment_color_correction == null and get_tree().get_nodes_in_group("light_beam").all(func(n: Node) -> bool: return not n.visible), "and all of it switches off again")
+	Settings.v = opts
+	Settings.changed.emit()
+	var old_car := Vehicle.make("mesa", Color.RED)
+	old_car.vis_wear = 0.8
+	Game.world.add_child(old_car)
+	old_car.global_position = Vector3(-101, 1.0, 55)
+	old_car.apply_wear(50.0)
+	var worn: Array = [old_car._paint_m.wear, old_car._paint_m.scuff]
+	old_car.set_paint(Color.BLUE)
+	ok(worn[0] == 0.8 and worn[1] > 0.4 and old_car._paint_m.wear == 0.0 and old_car._paint_m.scuff == 0.0, "rust and scratches show, a respray covers them", worn)
+	old_car.queue_free()
 	# joined shadows: a small copy in memory, and none at all when the preset draws no shadows
 	var points := func(m: Mesh) -> int:
 		var sum := 0

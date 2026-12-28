@@ -35,11 +35,13 @@ void fragment() {
 	float curtain = (shop > 0.5) ? 0.0 : step(0.55, r3) * step(abs(p.x - 0.5) * -1.0 + 0.5, 0.10 + 0.30 * r2);
 	vec3 cur = mix(vec3(0.78, 0.74, 0.68), vec3(0.45, 0.50, 0.55), r) * (0.75 + 0.25 * sin(p.x * 90.0));
 	c = mix(c, cur, curtain);
-	float on = shop > 0.5 ? step(0.12, r) : step(0.52, r);
+	// after dark every window is lit: some rooms brightly, the others by a lamp or a screen in the corner
+	float on = shop > 0.5 ? mix(0.55, 1.0, step(0.12, r)) : mix(0.34 + 0.3 * r2, 1.0, step(0.52, r));
+	float day_on = shop > 0.5 ? step(0.12, r) : step(0.52, r);
 	vec3 lamp = mix(vec3(1.0, 0.70, 0.40), vec3(0.80, 0.90, 1.0), step(0.78, r2));
 	float fr = pow(1.0 - max(dot(-v, n), 0.0), 4.0);
 	ALBEDO = c * 0.16 * (1.0 - fr);
-	EMISSION = c * lamp * (on * mix(shop * 0.45 + 0.03, 1.15, night) + 0.05 * (1.0 - night)) * (1.0 - fr * 0.7);
+	EMISSION = c * lamp * (mix(day_on * (shop * 0.45 + 0.03), on * 1.15, night) + 0.05 * (1.0 - night)) * (1.0 - fr * 0.7);
 	ROUGHNESS = glass_rough;
 	METALLIC = 0.0;
 	SPECULAR = 0.9;

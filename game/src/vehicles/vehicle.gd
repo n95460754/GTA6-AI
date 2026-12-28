@@ -30,7 +30,8 @@ var _str := 0.0
 var _hand := false
 var _shift := 0.0
 var _body: MeshInstance3D
-var _paint_m: StandardMaterial3D
+var _paint_m: Material
+var vis_wear := 0.0            ## age of the paint, kept when a street car becomes a driven one
 var _head_m: StandardMaterial3D
 var _tail_m: StandardMaterial3D
 var _wheel_node: Node3D
@@ -63,14 +64,7 @@ static func visual(kind: String, col: Color) -> Dictionary:
 	n.rotation.y = PI
 	root.add_child(n)
 	var out := {"root": root, "wheels": [], "glass": []}
-	var pm := StandardMaterial3D.new()
-	pm.albedo_color = col
-	pm.metallic = 0.55
-	pm.metallic_specular = 0.6
-	pm.roughness = 0.30
-	pm.clearcoat_enabled = true
-	pm.clearcoat = 1.0
-	pm.clearcoat_roughness = 0.04
+	var pm := CarPaint.make(col)
 	out.paint = pm
 	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
 		mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
@@ -207,6 +201,8 @@ func _ready() -> void:
 	add_child(vis.root)
 	_body = vis.body
 	_paint_m = vis.paint
+	_paint_m.wear = vis_wear
+	_scuff()
 	_head_m = vis.get("headlight")
 	_tail_m = vis.get("taillight")
 	_wheel_node = vis.get("steering")
@@ -235,12 +231,16 @@ func _ready() -> void:
 			l.shadow_enabled = ShadowKit.wanted
 			l.add_to_group("shadow_only")
 		add_child(l)
+		Looks.on_spot(l, 11.0, 2.3)
 		_beams.append(l)
 	body_entered.connect(func(_b: Node) -> void: _check_hit())
 
 func set_paint(c: Color) -> void:
 	paint = c
 	_paint_m.albedo_color = c
+	if _paint_m is CarPaint:         # a respray covers scratches and rust
+		_paint_m.wear = 0.0
+		_paint_m.scuff = 0.0
 
 var _glass_m: Array = []
 ## Wheel colour and window tint chosen in Rex's garage.
@@ -463,6 +463,7 @@ func _check_hit() -> void:
 	_hit_cd = 0.3
 	Audio.at("crash", global_position, clampf(dv - 12.0, -14.0, 3.0))
 	health = maxf(0.0, health - dv * 1.7)
+	_scuff()
 	if driver and driver.has_method("shake"): driver.shake(clampf(dv * 0.08, 0.1, 1.0))
 	if driver: Input.start_joy_vibration(0, 0.4, clampf(dv * 0.07, 0.2, 1.0), 0.25)
 	dent(global_transform.affine_inverse() * _hit_point, clampf(dv * 0.018, 0.03, 0.22))
@@ -502,12 +503,17 @@ func dent(p: Vector3, depth: float) -> void:
 ## Restores saved damage: condition, bodywork and smoke.
 func apply_wear(h: float) -> void:
 	health = clampf(h, 0.0, 100.0)
+	_scuff()
 	var spots := [Vector3(-0.42, 0.42, -0.48), Vector3(0.44, 0.40, 0.46), Vector3(0.45, 0.42, -0.46), Vector3(-0.44, 0.42, 0.40)]
 	for i in mini(4, int((100.0 - health) / 18.0)): dent(spots[i] * Vector3(spec.W, spec.H, spec.L), 0.14)
 	if health < 35.0: _add_smoke()
 
+func _scuff() -> void: if _paint_m is CarPaint: _paint_m.scuff = (100.0 - health) / 100.0 * 0.9
+
 func repair() -> void:
 	health = 100.0
+	_scuff()
+	if _paint_m is CarPaint: _paint_m.wear = 0.0
 	CarDoor.shut(_body)
 	var fresh: Dictionary = visual(id, paint)
 	_body.mesh = fresh.body.mesh

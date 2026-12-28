@@ -17,5 +17,5 @@ void fragment() {
 	SPECULAR = 0.6;
 	vec2 big = floor(u * 5.0 + COLOR.a * 31.0);
 	float pick = fract(sin(dot(big, vec2(41.3, 289.1)) + COLOR.a * 77.0) * 4375.5);
-	EMISSION = texture(emi, u).rgb * night * smoothstep(0.25, 0.5, pick) * 1.5;
+	EMISSION = texture(emi, u).rgb * night * mix(0.45, 1.0, smoothstep(0.25, 0.5, pick)) * 1.5;
 }

@@ -146,6 +146,7 @@ func spawn(a: Vector2i, b: Vector2i, s: float, kind := "", cab := false) -> Traf
 	car.collision_layer = 4
 	car.collision_mask = 0
 	car.vis = Vehicle.visual(kind, Color(0.08, 0.46, 0.50) if kind == "coastliner" else (Color(0.86, 0.87, 0.88) if kind == "porter" and randf() < 0.7 else Vehicle.PAINTS.pick_random()))
+	car.vis.paint.wear = 0.05 if cab or kind == "coastliner" else CarPaint.street_age()
 	car.cab = cab
 	if cab: Cabs.dress(car.vis, car.spec)
 	car.add_child(car.vis.root)
@@ -450,6 +451,7 @@ func _will_hit(car: TrafficCar, pv: Vehicle) -> bool:
 ## Swaps a scripted car for a fully simulated one when the player is about to collide with it.
 func _promote(car: TrafficCar) -> void:
 	var v := Vehicle.make(car.kind, car.vis.paint.albedo_color)
+	v.vis_wear = car.vis.paint.wear
 	v.locked = false
 	Game.world.add_child(v)
 	v.global_transform = car.global_transform.translated(Vector3.UP * 0.12)
@@ -484,6 +486,7 @@ func _population() -> void:
 			c.beam.light_energy = 3.5
 			c.beam.light_color = Color(1, 0.94, 0.85)
 			c.add_child(c.beam)
+			Looks.on_spot(c.beam, 11.0, 2.6)
 		elif c.beam and (not night or d > 70.0):
 			c.beam.queue_free()
 			c.beam = null

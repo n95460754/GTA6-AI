@@ -6,6 +6,8 @@ uniform sampler2D diff : source_color, repeat_enable, filter_linear_mipmap_aniso
 uniform sampler2D nor : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D arm : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
+uniform sampler2D mirror : source_color, repeat_disable, filter_linear, hint_default_black;   // the view from below the street, see looks.gd
+uniform float mirror_on = 0.0;
 uniform bool ribbon = false;    // free-standing road: UV holds (metres along, metres across)
 varying vec3 wp;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; TANGENT = vec3(1.0, 0.0, 0.0); BINORMAL = vec3(0.0, 0.0, -1.0); }
@@ -52,5 +54,18 @@ void fragment() {
 	ALBEDO = a * mix(1.0, 0.52, wetness) * mix(1.0, 0.75, puddle);
 	ROUGHNESS = mix(mix(clamp(r.g * 1.02, 0.55, 1.0), 0.30, wetness * 0.85), 0.035, puddle);
 	SPECULAR = 0.5;
+	if (mirror_on > 0.0 && !ribbon) {
+		vec2 shake = (NORMAL_MAP.xy - 0.5) * vec2(0.035, 0.05) + (texture(noise_tex, p * 0.6).rg - 0.5) * 0.012;
+		vec2 uv = vec2(1.0 - SCREEN_UV.x, SCREEN_UV.y) + shake;
+		float still = max(puddle, smoothstep(0.52, 0.62, mid * 0.55 + big * 0.5) * 0.7);      // standing water is a clean mirror
+		vec3 c = vec3(0.0);
+		for (int q = -2; q <= 2; q++) c += texture(mirror, clamp(uv + vec2(0.0, float(q) * 0.011 * (1.0 - still)), 0.002, 0.998)).rgb * 0.2;
+		float graze = pow(1.0 - clamp(dot(normalize(VIEW), normalize(NORMAL)), 0.0, 1.0), 3.0);
+		float k = mirror_on * mix(0.10, 0.95, graze) * mix(0.55, 1.0, still);
+		EMISSION = min(c, vec3(24.0)) * k;
+		SPECULAR = 0.5 * (1.0 - 0.8 * mirror_on);        // the sky is already in the mirror
+		ALBEDO *= 1.0 - 0.35 * mirror_on;
+		ROUGHNESS = mix(ROUGHNESS, 0.28, mirror_on * 0.7);
+	}
 	AO = r.r;
 }

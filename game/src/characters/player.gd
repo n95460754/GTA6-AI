@@ -75,6 +75,8 @@ func _ready() -> void:
 	cam.near = 0.08
 	cam.far = 3500.0
 	cam.attributes = attrs
+	set_focus()
+	Settings.changed.connect(set_focus)
 	cam.current = true
 	yaw = rotation.y
 
@@ -140,9 +142,16 @@ func set_photo(on: bool) -> void:
 	if on and crouched and not set_crouch(false): return
 	photo_mode = on and not swimming and not inside_car()
 	zoom = 1.0
-	attrs.dof_blur_far_enabled = false
+	set_focus()
 	human.visible = not photo_mode
 	if Game.hud: Game.hud.photo_overlay(photo_mode)
+
+## Film look: the far end of the street is slightly out of focus. Never in photographs or through the windscreen.
+func set_focus() -> void:
+	attrs.dof_blur_far_enabled = Settings.v.film > 0 and Settings.renderer == "forward_plus" and not photo_mode
+	attrs.dof_blur_far_distance = 140.0
+	attrs.dof_blur_far_transition = 260.0
+	attrs.dof_blur_amount = 0.035
 
 func take_photo() -> void:
 	Audio.ui("shutter", 0)

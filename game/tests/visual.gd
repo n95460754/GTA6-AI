@@ -10,6 +10,8 @@ const DEF := {
 	"downtown": {"pos": [-201, 0.2, -60], "yaw": 2.6, "clock": 16.0},
 	"homes": {"pos": [-319, 0.2, 60], "yaw": 2.4, "clock": 10.0},
 	"night": {"pos": [-101, 0.2, 40], "yaw": 2.9, "clock": 21.5},
+	"wetnight": {"pos": [-101, 0.2, 40], "yaw": 2.9, "clock": 21.5, "wx": "Heavy rain"},
+	"rust": {"pos": [-101, 0.2, 40], "yaw": 3.14, "clock": 15.0, "car": "mesa", "look": 0.9, "wear": 0.8},
 	"rain": {"pos": [-1, 0.2, 60], "yaw": 2.9, "clock": 20.6, "wx": "Heavy rain"},
 	"storm": {"pos": [30, 0.3, 60], "yaw": -1.4, "clock": 16.0, "wx": "Tropical storm"},
 	"drive": {"pos": [-101, 0.2, 40], "yaw": 3.14, "clock": 18.7, "car": "vireo"},
@@ -113,6 +115,7 @@ func _ready() -> void:
 	Game.testing = true
 	seed(7)
 	Settings.set_preset(int(a.preset))
+	for one in String(a.get("set", "")).split(",", false): Settings.put(one.get_slice(":", 0), float(one.get_slice(":", 1)))
 	if a.scale != "": Settings.v.scale = float(a.scale)
 	Settings.v.language = a.lang
 	Settings._load_language()
@@ -269,6 +272,9 @@ func _shot(main: Node, n: String, d: Dictionary, a: Dictionary) -> void:
 			F.set_process(false)
 			F._draw_line(P)
 			P.yaw += 0.55
+		if d.has("wear"):
+			P.vehicle._paint_m.wear = d.wear
+			P.vehicle._paint_m.scuff = 0.5
 		if d.has("rider"):
 			var h := Human.make("ped06")
 			Game.world.add_child(h)
@@ -290,6 +296,7 @@ func _shot(main: Node, n: String, d: Dictionary, a: Dictionary) -> void:
 		await RenderingServer.frame_post_draw
 	var ms := (Time.get_ticks_msec() - t0) / float(N)
 	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [a.out, n])
+	if a.has("mirror") and Game.world.looks.mirror: Game.world.looks.mirror.get_texture().get_image().save_exr("%s/%s_mirror.exr" % [a.out, n])
 	print("SHOT %s %.0f ms/frame draws=%d prims=%d" % [n, ms, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
 	if d.has("fish"):
 		Game.world.fishing.set_process(true)

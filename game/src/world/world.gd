@@ -81,7 +81,7 @@ func build() -> void:
 		l.light_energy = 0.0
 		l.omni_attenuation = 1.1
 		l.light_specular = 0.6
-		l.light_volumetric_fog_energy = 0.6
+		l.light_volumetric_fog_energy = 1.6
 		add_child(l)
 		l.top_level = true
 		lights.append(l)
@@ -113,6 +113,11 @@ func build() -> void:
 	missions = Missions.new()
 	missions.name = "Missions"
 	add_child(missions)
+	looks = Looks.new()
+	looks.name = "Looks"
+	add_child(looks)
+	looks.signs = _sign_spots
+	looks.setup(self)
 	Settings.changed.connect(apply_quality)
 	_view = Settings.v.view
 	apply_quality()
@@ -175,7 +180,9 @@ func _commit(k: MeshKit, collide: bool) -> Node3D:
 			ao.set_arrays(ov, oi)
 			oc.occluder = ao
 			n.add_child(oc)
-	for s in k.signs: n.add_child(_sign(s))
+	for s in k.signs:
+		n.add_child(_sign(s))
+		_sign_spots.append([s[1] * Vector3(0, -0.3, 1.4), s[3]])
 	lamps.append_array(PackedVector3Array(k.lamps))
 	doors.append_array(k.doors)
 	rooms.append_array(k.rooms)
@@ -208,6 +215,8 @@ func _sign(s: Array) -> MeshInstance3D:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi
 var sign_mats: Array[StandardMaterial3D] = []
+var _sign_spots: Array = []
+var looks: Looks
 
 ## Creates or frees the MultiMeshes of a chunk (props are the memory-heavy part of a district).
 func _stream(at: Vector3) -> void:
@@ -343,7 +352,7 @@ func _terrain() -> void:
 func _roads() -> void:
 	for i in 5: # split for culling
 		var a := -417.5 + i * 82.9
-		for j in 6: _grid(PackedFloat32Array([a, a + 82.9]), PackedFloat32Array([lerpf(City.ZS, City.ZN, j / 6.0), lerpf(City.ZS, City.ZN, (j + 1) / 6.0)]), func(_x: float, _z: float) -> float: return 0.0, Mats.m.road)
+		for j in 6: _grid(PackedFloat32Array([a, a + 82.9]), PackedFloat32Array([lerpf(City.ZS, City.ZN, j / 6.0), lerpf(City.ZS, City.ZN, (j + 1) / 6.0)]), func(_x: float, _z: float) -> float: return 0.0, Mats.m.road).layers = Looks.ROAD_LAYER
 	var b := StaticBody3D.new()
 	var cs := CollisionShape3D.new()
 	var bx := BoxShape3D.new()
@@ -374,6 +383,7 @@ func _water() -> void:
 	for q in range(half.size() - 1, 0, -1): zs.append(-half[q])
 	for q in half: zs.append(q)
 	ocean = _grid(xs, zs, func(_x: float, _z: float) -> float: return 0.0, Mats.m.water)
+	ocean.layers = Looks.ROAD_LAYER              # it reaches under the city, where the road's mirror looks from
 	ocean.position.y = City.SEA
 	ocean.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ocean.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
@@ -465,6 +475,7 @@ func apply_quality() -> void:
 	if ShadowKit.wanted != (s.shadows > 0): ShadowKit.want(s.shadows > 0, get_tree())
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if s.shadows > 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = [0.0, 60.0, 110.0, 180.0, 260.0][clampi(int(s.shadows), 0, 4)]
+	looks.apply(s)
 	sky_mat.set_shader_parameter("cloud_quality", float(s.clouds))
 	rain.amount_ratio = 1.0 if s.post > 0 else 0.4
 	Settings.apply_viewport(get_viewport())
@@ -498,7 +509,7 @@ func _update_sky(dt: float) -> void:
 	else:
 		sun.light_color = Color(1.0, 0.60, 0.34).lerp(Color(1.0, 0.95, 0.87), smoothstep(0.02, 0.42, e))
 		sun.light_energy = lerpf(0.0, 2.1, smoothstep(-0.035, 0.34, e)) * (1.0 - over * 0.86) + 0.65 * gold * (1.0 - over)
-	sun.light_volumetric_fog_energy = 0.8
+	sun.light_volumetric_fog_energy = 0.8 + (2.0 * gold if Settings.v.beams > 0 else 0.0)       # low sun draws shafts between the houses
 	# city glow keeps streets readable after dark
 	env.ambient_light_color = Color(0.17, 0.22, 0.36).lerp(Color(0.20, 0.23, 0.31), over)
 	env.ambient_light_sky_contribution = lerpf(0.45, 1.0, maxf(day, gold))
@@ -515,6 +526,7 @@ func _update_sky(dt: float) -> void:
 	sky_mat.set_shader_parameter("haze", Vector4(hz.r, hz.g, hz.b, smoothstep(0.009, 0.022, Game.wx[2])))
 	env.volumetric_fog_density = 0.0016 + Game.wx[2] * 0.75
 	env.volumetric_fog_length = 120.0
+	env.volumetric_fog_anisotropy = 0.55
 	env.volumetric_fog_albedo = Color(0.95, 0.95, 0.95)
 	env.volumetric_fog_ambient_inject = 0.25
 	env.volumetric_fog_sky_affect = 0.0

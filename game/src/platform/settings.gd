@@ -19,10 +19,13 @@ const TABLE := {
 	"traffic":      [0.35, 0.5, 0.75, 1.0, 1.15, 1.3],
 	"post":         [0, 1, 1, 1, 1, 1],
 	"textures":     [0, 1, 2, 2, 2, 2],
+	"mirror":       [0, 0, 0, 0, 1, 1],
+	"beams":        [0, 1, 1, 1, 1, 1],
+	"film":         [0, 1, 1, 1, 1, 1],
 }
 const DEFAULTS := {
 	"preset": -1, "scale": 0.9, "shadows": 3, "gi": 1, "reflections": 1, "ao": 1, "volumetric": 1, "clouds": 1, "view": 1.0,
-	"aa": 2, "density": 1.0, "traffic": 1.0, "post": 1, "textures": 2,
+	"aa": 2, "density": 1.0, "traffic": 1.0, "post": 1, "textures": 2, "mirror": 0, "beams": 1, "film": 1,
 	"fullscreen": 0, "vsync": 1, "fps_cap": 0, "fov": 65.0, "brightness": 1.0,
 	"vol_master": 0.9, "vol_music": 0.5, "vol_sfx": 0.9, "vol_ambient": 0.8, "vol_ui": 0.9, "window": 0,
 	"sens": 1.0, "invert_y": 0, "touch_size": 1.0, "touch_force": 0, "auto_drive_cam": 1,
@@ -75,6 +78,7 @@ func detect() -> void:
 func offers(key: String) -> bool:
 	match key:
 		"auto_scale": return not is_mobile          # always on there
+		"mirror": return not is_mobile              # draws the city a second time
 		"reflections", "ao": return renderer == "forward_plus"
 		"gi", "volumetric": return renderer == "forward_plus" and atomics
 	return true
@@ -98,6 +102,8 @@ func load_cfg() -> void:
 				v[k] = x.duplicate(true) if x is Dictionary else x
 		# before 0.6.0 one slider set both the traffic and the crowds
 		if not c.has_section_key("settings", "traffic") and c.has_section_key("settings", "density"): v.traffic = v.density
+	# an option newer than the file follows the preset the player had chosen
+		for k in TABLE: if int(v.preset) in range(6) and not c.has_section_key("settings", k): v[k] = TABLE[k][int(v.preset)]
 	_clean_binds()
 	apply_binds()
 	if int(v.preset) < 0:
