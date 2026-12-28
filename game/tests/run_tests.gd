@@ -1257,7 +1257,7 @@ func _h() -> void:
 	for q in 5: await get_tree().process_frame
 	var half: float = main.hud.root.size.x * 0.5
 	var off := []
-	for c: Control in [main.hud.prompt, main.hud.root.get_child(main.hud.root.get_child_count() - 1), main.hud.touch._done]: off.append(absf(c.get_global_rect().get_center().x - main.hud.root.global_position.x - half))
+	for c: Control in [main.hud.prompt, main.hud.root.get_child(main.hud.root.get_child_count() - 1), main.hud.touch._bar]: off.append(absf(c.get_global_rect().get_center().x - main.hud.root.global_position.x - half))
 	ok(off.max() < 3.0, "prompt, result and button sit in the middle of the screen", off)
 	main.hud.touch.edit(false)
 	main.hud.touch.visible = false

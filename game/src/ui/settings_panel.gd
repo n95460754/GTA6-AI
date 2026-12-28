@@ -3,14 +3,14 @@ extends VBoxContainer
 ## All options, grouped in tabs. Changes apply and persist immediately.
 const LEVELS4 := ["Off", "Low", "Medium", "High", "Ultra"]
 const TABS := {
-	"Graphics": [["preset", "Quality preset", ["Very Low", "Low", "Medium", "High", "Very High", "Ultra", "Custom"]], ["scale", "Resolution scale", [0.4, 1.0, 0.01, "%"]], ["shadows", "Shadows", ["Off", "Low", "Medium", "High", "Ultra"]],
+	"Graphics": [["preset", "Quality preset", ["Very Low", "Low", "Medium", "High", "Very High", "Ultra", "Custom"]], ["scale", "Resolution scale", [0.4, 1.0, 0.01, "%"]], ["auto_scale", "Lower the resolution when it gets slow", ["Off", "On"]], ["shadows", "Shadows", ["Off", "Low", "Medium", "High", "Ultra"]],
 		["gi", "Global illumination", ["Off", "SDFGI", "SDFGI wide"]], ["reflections", "Screen-space reflections", ["Off", "On", "High"]], ["ao", "Ambient occlusion", ["Off", "SSAO", "SSAO + SSIL"]],
 		["volumetric", "Volumetric fog", ["Off", "On"]], ["clouds", "Clouds", ["Low", "Medium", "High"]], ["aa", "Anti-aliasing", ["Off", "FXAA", "TAA"]], ["view", "Draw distance", [0.4, 1.5, 0.05, "%"]],
 		["traffic", "Traffic", [0.2, 1.3, 0.05, "%"]], ["density", "Pedestrians", [0.2, 1.3, 0.05, "%"]], ["post", "Bloom", ["Off", "On"]], ["textures", "Texture sharpness", ["Low", "Medium", "High"]]],
 	"Display": [["fullscreen", "Fullscreen", ["Off", "On"]], ["window", "Window size", ["Automatic", "1280 × 720", "1600 × 900", "1920 × 1080", "2560 × 1440"]], ["vsync", "Vertical sync", ["Off", "On"]], ["fps_cap", "Frame limit", ["None", "30", "60", "120", "144"]], ["fov", "Field of view", [50.0, 95.0, 1.0, "°"]], ["brightness", "Brightness", [0.7, 1.4, 0.02, "%"]],
 		["language", "Language", ["System", "English", "Български"]]],
 	"Audio": [["vol_master", "Master volume", [0.0, 1.0, 0.02, "%"]], ["vol_music", "Music", [0.0, 1.0, 0.02, "%"]], ["vol_sfx", "Effects", [0.0, 1.0, 0.02, "%"]], ["vol_ambient", "Ambience", [0.0, 1.0, 0.02, "%"]], ["vol_ui", "Interface", [0.0, 1.0, 0.02, "%"]]],
-	"Controls": [["sens", "Look sensitivity", [0.2, 3.0, 0.05, "%"]], ["invert_y", "Invert vertical look", ["Off", "On"]], ["auto_drive_cam", "Camera follows the car", ["Off", "On"]], ["touch_force", "Show touch controls", ["Off", "On"]], ["touch_size", "Touch button size", [0.7, 1.5, 0.05, "%"]]],
+	"Controls": [["sens", "Look sensitivity", [0.2, 3.0, 0.05, "%"]], ["invert_y", "Invert vertical look", ["Off", "On"]], ["auto_drive_cam", "Camera follows the car", ["Off", "On"]], ["touch_force", "Show touch controls", ["Off", "On"]], ["touch_size", "Touch button size", [0.7, 1.5, 0.05, "%"]], ["touch_alpha", "Touch button visibility", [0.3, 1.0, 0.05, "%"]]],
 	"Accessibility": [["toggle_run", "Press once to run", ["Off", "On"]], ["subtitles", "Subtitles", ["Off", "On"]], ["text_scale", "Interface size", [0.8, 1.4, 0.05, "%"]], ["contrast_hud", "High-contrast HUD", ["Off", "On"]], ["high_vis", "Bright mission markers", ["Off", "On"]], ["camera_shake", "Camera shake", ["Off", "On"]]],
 }
 var body := UI.vbox(4)

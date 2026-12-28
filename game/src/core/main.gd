@@ -114,6 +114,7 @@ func enter_menu(first := false) -> void:
 		world.stream_all_near(cam.global_position)
 		await _fade(0.0, 0.8)
 	busy = false
+	if not ready_for_input: print("READY after %d ms" % Time.get_ticks_msec())
 	ready_for_input = true
 
 func _drop_player() -> void:
@@ -200,6 +201,7 @@ func enter_game(data := {}) -> void:
 	if fresh and not Game.testing: await _intro()
 	else: await _fade(0.0, 0.8)
 	busy = false
+	print("PLAYING")
 	if fresh:
 		Game.message.emit("Nadia", tr("Morning, stranger! Well, evening. Come say hi at Sol & Salt, I need a favour."))
 		hud.banner(tr("Vice Coast"), tr("Find Nadia at the café across the parade."))
@@ -209,6 +211,11 @@ func _kerb(p: Vector3) -> Vector3:
 	var n := City.nearest_node(p)
 	var c := City.node_pos(n.x, n.y)
 	return Vector3(c.x + (9.0 if p.x > c.x else -9.0), 0.2, c.z + (9.0 if p.z > c.z else -9.0)) if n.x > 0 else Vector3(-1.0, 0.2, p.z)
+
+## The game went to the background (Home button, a call): the save is written by Saves, here it stops until the player is back.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED and is_instance_valid(hud) and is_instance_valid(player) and not busy and not intro and hud.overlay == null:
+		hud.open_pause()
 
 func skip_intro() -> void: _skip = true
 

@@ -37,6 +37,11 @@ func _ready() -> void:
 		u.bus = "UI"
 		add_child(u)
 		_ui.append(u)
+	# many engines, horns and thunder at once would otherwise go past full scale and crackle
+	var lim := AudioEffectHardLimiter.new()
+	lim.ceiling_db = -1.0
+	lim.release = 0.15
+	AudioServer.add_bus_effect(0, lim)
 	Settings.apply_window()
 
 func stream(n: String, loop := false) -> AudioStream:

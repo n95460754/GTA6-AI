@@ -1,0 +1,79 @@
+name: android
+# Exports the phone version and plays it on an Android emulator. An emulator is not a phone: this proves that the
+# app installs, starts, takes touches, saves when it is left and comes back. It says nothing about speed or heat.
+on:
+  push:
+    branches: ["main", "claude/**"]
+    paths-ignore: ["Documentation/**", "README.md"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  GODOT_VERSION: 4.8-stable
+  BASE: https://github.com/godotengine/godot/releases/download/4.8-stable
+  IMAGE: system-images;android-34;google_apis;x86_64
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup; df -h / | tail -1
+      - name: Install Godot and the export templates
+        run: |
+          zip="Godot_v${GODOT_VERSION}_linux.x86_64.zip"; tpz="Godot_v${GODOT_VERSION}_export_templates.tpz"
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "$BASE/$zip"; curl -fsSLO "$BASE/$tpz"; curl -fsSLO "$BASE/SHA512-SUMS.txt"
+          grep -E " ($zip|$tpz)\$" SHA512-SUMS.txt | sha512sum -c -
+          unzip -q "$zip"
+          dir="$HOME/.local/share/godot/export_templates"; mkdir -p "$dir"
+          unzip -q "$tpz" -d "$dir"; mv "$dir/templates" "$dir/4.8.stable"; rm "$tpz"
+          echo "GODOT=$RUNNER_TEMP/Godot_v${GODOT_VERSION}_linux.x86_64" >> "$GITHUB_ENV"
+      - name: A throw-away debug key and the editor settings
+        run: |
+          keytool -genkeypair -keyalg RSA -alias androiddebugkey -keypass android -storepass android -validity 30 \
+            -keystore "$RUNNER_TEMP/debug.keystore" -dname "CN=Android Debug" 2>/dev/null
+          mkdir -p ~/.config/godot
+          { echo '[gd_resource type="EditorSettings" format=3]'; echo; echo '[resource]'
+            echo "export/android/java_sdk_path = \"$JAVA_HOME_17_X64\""
+            echo "export/android/android_sdk_path = \"$ANDROID_HOME\""
+            echo "export/android/debug_keystore = \"$RUNNER_TEMP/debug.keystore\""
+            echo 'export/android/debug_keystore_user = "androiddebugkey"'
+            echo 'export/android/debug_keystore_pass = "android"'; } > ~/.config/godot/editor_settings-4.8.tres
+      - name: Export for phones, and once more for the emulator's processor
+        run: |
+          Scripts/build.sh android
+          "$ANDROID_HOME"/build-tools/*/aapt2 version | head -1
+          bt="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          "$bt/apksigner" verify Build/android/ProjectVICE.apk && echo "signature is intact"
+          "$bt/aapt2" dump badging Build/android/ProjectVICE.apk | grep -E "^package|native-code|sdkVersion|targetSdk"
+          mv Build/android/ProjectVICE.apk Build/android/phone-arm64.apk
+          sed -i 's#architectures/arm64-v8a=true#architectures/arm64-v8a=false#; s#architectures/x86_64=false#architectures/x86_64=true#' game/export_presets.cfg
+          SKIP_IMPORT=1 Scripts/build.sh android
+          git checkout game/export_presets.cfg
+      - uses: actions/upload-artifact@v4
+        with: { name: android-arm64, path: Build/android/phone-arm64.apk, retention-days: 14 }
+      - name: Start the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          cl="$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin | tail -1)"
+          yes | "$cl/sdkmanager" "$IMAGE" emulator platform-tools >/dev/null
+          echo no | "$cl/avdmanager" create avd -n vice -k "$IMAGE" -d pixel_5 >/dev/null
+          ini="$(find ~ -path '*vice.avd/config.ini' 2>/dev/null | head -1)"
+          printf 'hw.lcd.width=720\nhw.lcd.height=1280\nhw.lcd.density=320\nhw.ramSize=6144\nhw.cpu.ncore=4\ndisk.dataPartition.size=6G\nshowDeviceFrame=no\nskin.name=720x1280\nskin.path=_no_skin\n' >> "$ini"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd vice -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          timeout 400 adb wait-for-device
+          timeout 400 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
+          adb shell wm size; adb shell getprop ro.product.model; grep -iE "vulkan|gpu|error" emulator.log | head
+      - name: Play
+        run: Scripts/try_android_emulator.sh Build/android/ProjectVICE.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: emulator-pictures, path: run-logs, if-no-files-found: ignore }

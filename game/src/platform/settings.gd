@@ -27,6 +27,7 @@ const DEFAULTS := {
 	"vol_master": 0.9, "vol_music": 0.5, "vol_sfx": 0.9, "vol_ambient": 0.8, "vol_ui": 0.9, "window": 0,
 	"sens": 1.0, "invert_y": 0, "touch_size": 1.0, "touch_force": 0, "auto_drive_cam": 1,
 	"subtitles": 1, "text_scale": 1.0, "camera_shake": 1, "contrast_hud": 0, "toggle_run": 0,
+	"auto_scale": 0, "touch_alpha": 0.75,
 	"language": "", "touch_layout": {}, "high_vis": 0, "binds": {},
 }
 var v: Dictionary = DEFAULTS.duplicate(true)      # deep: values inside a constant are read-only
@@ -73,6 +74,7 @@ func detect() -> void:
 ## Whether this machine can do what a graphics option switches on. Options it cannot do are not shown.
 func offers(key: String) -> bool:
 	match key:
+		"auto_scale": return not is_mobile          # always on there
 		"reflections", "ao": return renderer == "forward_plus"
 		"gi", "volumetric": return renderer == "forward_plus" and atomics
 	return true
@@ -83,8 +85,11 @@ func _atomics() -> bool:
 	return rd != null and rd.texture_is_format_supported_for_usage(RenderingDevice.DATA_FORMAT_R32_UINT, RenderingDevice.TEXTURE_USAGE_STORAGE_BIT | RenderingDevice.TEXTURE_USAGE_STORAGE_ATOMIC_BIT)
 
 func load_cfg() -> void:
-	var c := ConfigFile.new()
-	if c.load(PATH) == OK:
+	var c := _read_cfg(PATH)
+	if c == null:                       # missing or damaged: the copy from the change before
+		if FileAccess.file_exists(PATH): DirAccess.rename_absolute(PATH, PATH + ".old")
+		c = _read_cfg(PATH + ".bak")
+	if c:
 		for k in DEFAULTS:
 			var x: Variant = c.get_value("settings", k, DEFAULTS[k])
 			if typeof(x) in [TYPE_INT, TYPE_FLOAT] and typeof(DEFAULTS[k]) in [TYPE_INT, TYPE_FLOAT]:
@@ -98,10 +103,19 @@ func load_cfg() -> void:
 	if int(v.preset) < 0:
 		set_preset(recommended)
 
+func _read_cfg(path: String) -> ConfigFile:
+	if not FileAccess.file_exists(path): return null
+	var c := ConfigFile.new()
+	return c if c.load(path) == OK and c.has_section("settings") else null
+
+## Written to a second file first and then swapped, so that an interrupted write leaves the old settings.
 func save_cfg() -> void:
 	var c := ConfigFile.new()
 	for k in v: c.set_value("settings", k, v[k])
-	var err := c.save(PATH)
+	var err := c.save(PATH + ".tmp")
+	if err == OK:
+		if _read_cfg(PATH): DirAccess.copy_absolute(PATH, PATH + ".bak")
+		err = DirAccess.rename_absolute(PATH + ".tmp", PATH)
 	if err != OK: push_warning("Settings could not be saved: %s" % error_string(err))
 
 func set_preset(i: int) -> void:
@@ -155,10 +169,15 @@ func apply_viewport(vp: Viewport) -> void:
 	vp.texture_mipmap_bias = [1.5, 0.5, 0.0][clampi(int(v.textures), 0, 2)]
 	RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 2048, 4096, 8192][clampi(int(v.shadows), 0, 4)], true)
 
-## Frame-time driven resolution on phones: keeps the device cool and the frame rate steady.
+## Frame-time driven resolution, always on phones and on request elsewhere: keeps the device cool and the frame rate steady.
 func _process(dt: float) -> void:
-	if not is_mobile: return
-	var target := 1.0 / maxf(30.0, minf(60.0, Engine.max_fps))
+	if not (is_mobile or v.auto_scale):
+		if dynamic_scale != 1.0:
+			dynamic_scale = 1.0
+			get_viewport().scaling_3d_scale = clampf(float(v.scale), 0.4, 1.0)
+		return
+	if get_tree().paused: return
+	var target := 1.0 / clampf(Engine.max_fps if Engine.max_fps > 0 else 60, 30.0, 60.0)
 	_slow = lerpf(_slow, dt, 0.05)
 	var want := dynamic_scale
 	if _slow > target * 1.25: want = maxf(0.6, dynamic_scale - 0.05)
