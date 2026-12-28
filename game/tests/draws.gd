@@ -1,6 +1,7 @@
 extends Node
 ## Where the draw calls come from: draws one place and hides one kind of thing at a time.
-## godot --path game --resolution 640x360 res://tests/draws.tscn -- [preset=3] [places=0,3]
+## godot --path game --resolution 640x360 res://tests/draws.tscn -- [preset=3] [places=0,3] [empty]
+## empty: no cars and people, whose number is random. Use it to compare two versions.
 var main: Node
 
 func _ready() -> void:
@@ -9,6 +10,7 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("preset="): preset = int(a.trim_prefix("preset="))
 		if a.begins_with("places="): places = Array(a.trim_prefix("places=").split(",")).map(func(x: String) -> int: return int(x))
+	var empty := "empty" in OS.get_cmdline_user_args()
 	Game.testing = true
 	main = load("res://scenes/boot.tscn").instantiate()
 	add_child(main)
@@ -20,13 +22,18 @@ func _ready() -> void:
 	Game.clock_rate = 0.0
 	Game.lock_weather = true
 	var W: World = Game.world
+	if empty:
+		W.traffic.max_override = 0
+		W.peds.max_override = 0
+		W.traffic.clear()
+		W.peds.clear()
 	for i in places:
 		var p: Array = preload("res://src/platform/benchmark.gd").PLACES[i]
 		Game.clock = p[3]
 		Game.set_weather(p[4], true)
 		main.player.teleport(p[1], p[2])
 		W.stream_all_near(p[1])
-		for q in 6: await get_tree().process_frame
+		for q in 12: await get_tree().process_frame
 		get_tree().paused = true
 		var all := await _count()
 		print("DRAWS %s: seen %d, shadow %d, triangles %dk + %dk" % [p[0], all[0], all[2], all[1] / 1000, all[3] / 1000])

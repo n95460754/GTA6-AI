@@ -8,7 +8,8 @@ say() { echo "== $*"; }
 check() { if eval "$2"; then echo "PASS $1"; else echo "FAIL $1"; bad=1; fi; }
 shot() { adb exec-out screencap -p >"$out/$1.png" || true; }
 log() { adb logcat -d -s godot:V AndroidRuntime:E DEBUG:F; }
-wait_for() { local t=0; until log | grep -q "$1"; do sleep 3; t=$((t + 3)); [ $t -lt "$2" ] || return 1; done; echo "   '$1' after $t s"; }
+wait_for() { local t=0; until log | grep -q "$1"; do sleep 3; t=$((t + 3)); [ $t -lt "$2" ] || return 1
+  [ $t -lt 15 ] || alive || { echo "   the app is gone after $t s"; return 1; }; done; echo "   '$1' after $t s"; }
 save() { adb shell run-as "$app" cat "files/saves/autosave.json" 2>/dev/null; }
 pos() { save | python3 -I -c 'import json,sys
 try: print(*json.loads(json.load(sys.stdin)["body"])["pos"])
@@ -18,9 +19,13 @@ alive() { [ -n "$(adb shell pidof "$app")" ]; }
 adb logcat -c; adb logcat -G 8M
 say "install"; adb install -r "$apk" | tail -1
 adb shell settings put system accelerometer_rotation 0
+adb shell settings put secure immersive_mode_confirmations confirmed      # no "Viewing full screen" over the game
 start() { adb shell monkey -p "$app" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; }
 start
-check "reaches the main menu" 'wait_for "READY after" 600'; sleep 5; shot 1_menu
+if ! wait_for "READY after" 900; then
+  echo "FAIL reaches the main menu"; shot 1_menu; adb logcat -d >"$out/logcat.txt"; log | tail -60; exit 1
+fi
+echo "PASS reaches the main menu"; sleep 5; shot 1_menu
 say "new game"; adb shell input tap 225 289
 sleep 25; adb shell input tap 640 200                      # skips the opening flight
 check "a new game starts" 'wait_for PLAYING 300'; sleep 15; shot 2_play
