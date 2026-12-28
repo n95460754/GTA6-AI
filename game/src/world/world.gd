@@ -256,6 +256,8 @@ func _make_props(list: Array) -> Node3D:
 			si.multimesh = sm
 			si.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 			si.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+			si.visible = ShadowKit.wanted
+			si.add_to_group("shadow_only")
 			si.visibility_range_end = 95.0 * float(Settings.v.view) if small else mi.visibility_range_end
 			n.add_child(si)
 	return n
@@ -460,6 +462,7 @@ func apply_quality() -> void:
 	env.adjustment_saturation = 1.12
 	env.adjustment_brightness = s.brightness
 	sun.shadow_enabled = s.shadows > 0
+	if ShadowKit.wanted != (s.shadows > 0): ShadowKit.want(s.shadows > 0, get_tree())
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if s.shadows > 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = [0.0, 60.0, 110.0, 180.0, 260.0][clampi(int(s.shadows), 0, 4)]
 	sky_mat.set_shader_parameter("cloud_quality", float(s.clouds))

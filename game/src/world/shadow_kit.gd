@@ -3,9 +3,14 @@ extends RefCounted
 ## Cheaper shadows with the same outline. A model with ten materials is drawn ten times into every shadow map although
 ## a shadow has no colour. Here its solid surfaces are joined to one, which is seen only by the shadow maps.
 ## Surfaces with holes (hair, leaves) keep their material, transparent ones cast nothing, as before.
+## The joined mesh is a second copy in memory and people's copies are bent by their skeletons too, so it is kept small:
+## points in the same place are one point, and only a few versions for greater distances are kept.
+const STEPS := [0.0, 0.03, 0.1, 0.4]     ## metres by which a version may differ from the full model
+const CLOSE := 0.006                      ## a shadow map does not show less than this
 static var _solid: StandardMaterial3D
 static var _one: StandardMaterial3D
 static var _made := {}
+static var wanted := true          ## false: the preset draws no shadows, so nothing needs to be bent or sorted for them
 
 static func drop_cache() -> void:
 	_made.clear()
@@ -65,25 +70,57 @@ static func merged(key: String, parts: Array) -> ArrayMesh:
 			groups[g][1].append(lods)
 	for g in groups:
 		var arr: Array = groups[g][0]
-		var edges := {}
-		for s in groups[g][1]: for l in s: edges[l[0]] = true
-		var steps := edges.keys()
-		steps.sort()
-		var more := {}
-		for e in steps:
+		var levels := []           ## [distance error, indices]
+		for e in STEPS:
 			var ix := PackedInt32Array()
 			for s in groups[g][1]:
 				var best: PackedInt32Array = s[0][1]
-				for l in s: if l[0] <= e: best = l[1]
+				for l in s: if l[0] <= maxf(e, CLOSE): best = l[1]
 				ix.append_array(best)
-			if e == 0.0: arr[Mesh.ARRAY_INDEX] = ix
-			else: more[e] = ix
+			if levels.is_empty() or ix.size() < levels[-1][1].size() * 0.8: levels.append([e, ix])
+		_shrink(arr, levels, g == "solid")
+		arr[Mesh.ARRAY_INDEX] = levels[0][1]
+		var more := {}
+		for l in levels.slice(1): more[l[0]] = l[1]
 		var n: int = arr[Mesh.ARRAY_VERTEX].size()
 		var eight: bool = arr[Mesh.ARRAY_BONES] != null and arr[Mesh.ARRAY_BONES].size() == n * 8
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], more, Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if eight else 0)
 		out.surface_set_material(out.get_surface_count() - 1, groups[g][2])
 	if key != "": _made[key] = out
 	return out
+
+## Leaves out the points no version uses. With weld, points in the same place that follow the same bone become one.
+static func _shrink(arr: Array, levels: Array, weld: bool) -> void:
+	var V: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var total := V.size()
+	var B: Variant = arr[Mesh.ARRAY_BONES]
+	var per: int = 0 if B == null else B.size() / total
+	var to := PackedInt32Array()
+	to.resize(total)
+	to.fill(-1)
+	var keep := PackedInt32Array()
+	var known := {}
+	for l in levels:
+		var ix: PackedInt32Array = l[1]
+		for q in ix.size():
+			var v := ix[q]
+			if to[v] < 0:
+				if weld:
+					var k: Variant = V[v] if per == 0 else Vector4(V[v].x, V[v].y, V[v].z, B[v * per])
+					to[v] = known.get(k, -1)
+					if to[v] < 0: known[k] = keep.size()
+				if to[v] < 0:
+					to[v] = keep.size()
+					keep.append(v)
+			ix[q] = to[v]
+		l[1] = ix
+	for q in Mesh.ARRAY_MAX:
+		if arr[q] == null or q == Mesh.ARRAY_INDEX: continue
+		var each: int = arr[q].size() / total
+		var less: Variant = arr[q].duplicate()
+		less.resize(keep.size() * each)
+		for i in keep.size(): for e in each: less[i * each + e] = arr[q][keep[i] * each + e]
+		arr[q] = less
 
 static func _levels(mesh: Mesh, i: int, a: Array, n: int) -> Array:
 	var ix := PackedInt32Array(range(n)) if a[Mesh.ARRAY_INDEX] == null else PackedInt32Array(a[Mesh.ARRAY_INDEX])
@@ -98,6 +135,13 @@ static func _levels(mesh: Mesh, i: int, a: Array, n: int) -> Array:
 		out.append([float(l.edge_length), to])
 	return out
 
+## Follows the shadow setting: hides what only shadow maps would see, and spares lamps that would have nothing to draw.
+static func want(on: bool, tree: SceneTree) -> void:
+	wanted = on
+	for n in tree.get_nodes_in_group("shadow_only"):
+		if n is Light3D: n.shadow_enabled = on
+		else: n.visible = on
+
 ## The instance that carries the shadow.
 static func caster(mesh: Mesh) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -105,4 +149,6 @@ static func caster(mesh: Mesh) -> MeshInstance3D:
 	mi.mesh = mesh
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	mi.visible = wanted
+	mi.add_to_group("shadow_only")
 	return mi

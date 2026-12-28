@@ -71,7 +71,11 @@ func build_shadow() -> ArrayMesh:
 		var a := []
 		a.resize(Mesh.ARRAY_MAX)
 		a[Mesh.ARRAY_VERTEX] = V; a[Mesh.ARRAY_INDEX] = I
-		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		var st := SurfaceTool.new()        # corners of neighbouring faces become one point
+		st.create_from_arrays(a)
+		st.deindex()
+		st.index()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays())
 		am.surface_set_material(am.get_surface_count() - 1, ShadowKit.solid() if both else ShadowKit.solid_one_sided())
 	return am
 

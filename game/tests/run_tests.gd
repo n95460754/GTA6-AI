@@ -2885,6 +2885,38 @@ func _p() -> void:
 		await walk_panel.call("settings " + str(t))
 	main.hud.close()
 	ok(stuck.is_empty(), "every menu works with arrow keys or a gamepad alone", stuck)
+	# scripts that only run on request, such as the benchmark, would hide a mistake
+	var broken := []
+	var dirs := ["res://src"]
+	var read := 0
+	while not dirs.is_empty():
+		var d: String = dirs.pop_back()
+		for sub in DirAccess.get_directories_at(d): dirs.append(d + "/" + sub)
+		for file in DirAccess.get_files_at(d):
+			if not file.ends_with(".gd"): continue
+			read += 1
+			var scr: GDScript = load(d + "/" + file)
+			if scr == null or not scr.can_instantiate(): broken.append(file)
+	ok(read > 30 and broken.is_empty(), "every script of the game can be loaded", [read, broken])
+	# joined shadows: a small copy in memory, and none at all when the preset draws no shadows
+	var points := func(m: Mesh) -> int:
+		var sum := 0
+		for i in m.get_surface_count(): sum += m.surface_get_array_len(i)
+		return sum
+	var shown_by := [P.human.body.mesh, P.human.shade.mesh]
+	ok(points.call(shown_by[1]) < points.call(shown_by[0]) * 0.75, "the joined shadow of a person is smaller than the person", shown_by.map(points))
+	var before_s: int = Settings.v.shadows
+	var lit := []
+	for level in [0, 2]:
+		Settings.v.shadows = level
+		Settings.changed.emit()
+		for w in 3: await get_tree().process_frame
+		var n := 0
+		for q in get_tree().get_nodes_in_group("shadow_only"): if q is Light3D and q.shadow_enabled or q is not Light3D and q.visible: n += 1
+		lit.append(n)
+	Settings.v.shadows = before_s
+	Settings.changed.emit()
+	ok(lit[0] == 0 and lit[1] > 50, "without shadows nothing is prepared for them", lit)
 	# a repeated sound also plays the sample at loop_end, so that one must exist (it crashed the Android version)
 	var outside := []
 	var looped := 0

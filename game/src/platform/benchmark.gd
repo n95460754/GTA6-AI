@@ -1,5 +1,5 @@
 extends Node
-## Built-in performance report: `ProjectVICE -- --benchmark [secs=8] [shots=<folder for pictures>]`.
+## Built-in performance report: `ProjectVICE -- --benchmark [secs=8] [places=0,3] [shots=<folder for pictures>]`.
 ## Visits fixed places, measures real frame times and writes user://benchmark.json.
 const PLACES := [
 	["Ocean Parade", Vector3(3, 0.2, 24), 1.571, 17.2, "Clear"],
@@ -18,7 +18,9 @@ func _pipelines() -> int: return RenderingServer.get_rendering_info(RenderingSer
 func _ready() -> void:
 	var secs := 8.0
 	var shots := ""
+	var chosen := range(PLACES.size())
 	for a in OS.get_cmdline_user_args():
+		if a.begins_with("places="): chosen = Array(a.get_slice("=", 1).split(",")).map(func(x: String) -> int: return clampi(int(x), 0, PLACES.size() - 1))
 		if a.begins_with("secs="): secs = maxf(1.0, float(a.get_slice("=", 1)))
 		if a.begins_with("shots=") and DisplayServer.get_name() != "headless": shots = a.trim_prefix("shots=")
 	var main: Node = Game.main
@@ -34,7 +36,8 @@ func _ready() -> void:
 	var out := {"version": ProjectSettings.get_setting("application/config/version", "0.1.0"), "os": OS.get_name(), "cpu": OS.get_processor_name(),
 		"threads": OS.get_processor_count(), "gpu": Settings.gpu, "renderer": Settings.renderer, "preset": Settings.PRESETS[clampi(int(Settings.v.preset), 0, 6)],
 		"resolution": "%dx%d" % [size.x, size.y], "render_scale": Settings.v.scale, "start_ms": ready_ms, "places": []}
-	for p in PLACES:
+	for which in chosen:
+		var p: Array = PLACES[which]
 		Game.clock = p[3]
 		Game.set_weather(p[4], true)
 		main.player.teleport(p[1], p[2])

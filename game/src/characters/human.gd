@@ -38,6 +38,7 @@ func load_model(who: String) -> void:
 	body = model.find_children("*", "MeshInstance3D", true, false)[0]
 	body.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	shade = body.get_parent().get_node("Shadow")
+	shade.visible = ShadowKit.wanted
 	ap.playback_default_blend_time = 0.22
 	current = ""
 	play("idle")

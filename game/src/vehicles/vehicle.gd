@@ -231,7 +231,9 @@ func _ready() -> void:
 		l.light_energy = 7.0
 		l.light_color = Color(1.0, 0.94, 0.84)
 		l.visible = false
-		l.shadow_enabled = s == 1 and not Settings.is_mobile
+		if s == 1 and not Settings.is_mobile:
+			l.shadow_enabled = ShadowKit.wanted
+			l.add_to_group("shadow_only")
 		add_child(l)
 		_beams.append(l)
 	body_entered.connect(func(_b: Node) -> void: _check_hit())
