@@ -37,7 +37,7 @@ All 428 checks of 0.7.0 are kept and pass; set p is new. One check of set e now 
 | Linux x86_64 | yes | yes, without a window and in a window drawn by the processor, exit code 0 | 486 passed |
 | Windows x86_64 | yes | yes, on a **virtual machine**, without a window and in a window (Direct3D 12, drawn by the processor), exit code 0 | 486 passed |
 | macOS universal, Intel | yes | yes, on a **virtual machine** without a window, exit code 0; it offers no graphics | 486 passed |
-| macOS universal, Apple silicon | yes | **not yet for 0.8.0**: GitHub had no such machine free and cancelled the job each time. 0.7.0 passed there | **not yet** |
+| macOS universal, Apple silicon | yes | yes, on a **virtual machine**, without a window and twice in a window (Metal, virtual Apple graphics), exit code 0 | 486 passed |
 | Android arm64 (the file for phones) | yes, signature verified | **no**, no phone | **no** |
 | Android x86_64 (emulator only) | yes | yes, on an **emulator**, see [ANDROID_TESTING](ANDROID_TESTING.md) | eight checks by touch, all passed |
 

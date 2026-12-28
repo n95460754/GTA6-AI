@@ -1,5 +1,5 @@
 # Performance report, version 0.8.0
-**No PC graphics card and no phone was available. Nothing here predicts the frame rate on a computer or phone at home.** Every number below was drawn or computed by the processor.
+**No PC graphics card and no phone was available. Nothing here predicts the frame rate on a computer or phone at home.** Every number below was drawn or computed by the processor, except those of one virtual Apple graphics chip.
 
 Machine: Intel Xeon 2.10 GHz, 4 threads, Linux container, no GPU. Drawing goes through llvmpipe, a graphics card imitated in software. Measured 28 December 2026.
 
@@ -69,6 +69,22 @@ Exported Linux build, window 960x540, automatic preset, 1 s per place, so only a
 | Lantern Bridge | 465 | 2.1 | 239 | 480k | 374 |
 | Lantern Key | 526 | 1.9 | 291 | 610k | 376 |
 | Ocean Parade, storm | 666 | 1.5 | 1026 | 1412k | 376 |
+
+## Drawing on a virtual Apple graphics chip
+Exported macOS build 0.8.0 on GitHub's `macos-latest`, Metal, Forward+, window 960x540, automatic preset, 1 s per place. The first run took 476 s for all eight places, because the shaders had to be prepared, the second 74 s.
+
+| Place | FPS 0.7.0, one run | FPS 0.8.0, first run | second run | Draw calls, second run | Primitives | Video MB |
+|---|---|---|---|---|---|---|
+| Ocean Parade | 2.9 | 36.8 | 53.5 | 1979 | 2900k | 636 |
+| Halcyon Beach | 76.8 | 53.2 | 79.9 | 316 | 600k | 631 |
+| Flamingo Avenue, night | 56.8 | 41.4 | 36.4 | 1623 | 2029k | 632 |
+| Downtown | 24.2 | 40.6 | 58.0 | 1118 | 1611k | 623 |
+| Port Halcyon | 66.0 | 73.9 | 93.5 | 462 | 678k | 613 |
+| Lantern Bridge | 77.1 | 71.8 | 83.8 | 436 | 704k | 613 |
+| Lantern Key | 62.8 | 69.2 | 67.2 | 562 | 1141k | 613 |
+| Ocean Parade, storm | 56.2 | 60.6 | 61.2 | 1122 | 1634k | 618 |
+
+The worst single frames took 212 ms Downtown in the first run and 359 ms on Flamingo Avenue at night in the second. The runs of 0.7.0 and 0.8.0 were made on different machines with different numbers of cars and people, so the columns **do not prove** that either version is faster. This is a shared virtual machine and a small window, not a Mac at home.
 
 ## Shaders
 No pipeline was built while drawing at any place, so nothing of that kind should stutter after loading. The very first start prepares them: 225 s here with software drawing, 42 s from the second start on.
