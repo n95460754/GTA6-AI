@@ -15,8 +15,8 @@
 | l car doors, instruments, extras, eight buildings | 22 | 22 | 0 | 0 |
 | m fishing, boat paint, traces of the decision, daily life, a real 0.5.0 save | 37 | 37 | 0 | 0 |
 | n saves, every mission step, jumping, water, using things, people | 27 | 27 | 0 | 0 |
-| o brakes, damage, docking, water taxi, new rooms, arcade, echo, no building inside another | 28 | 28 | 0 | 0 |
-| **Total** | **427** | **427** | **0** | **0** |
+| o brakes, damage, docking, water taxi, new rooms, arcade, echo, no building inside another, graphics options | 29 | 29 | 0 | 0 |
+| **Total** | **428** | **428** | **0** | **0** |
 | stress, seeds 1 to 3 | 3 | 0 cars thrown | | |
 | soak, seeds 1 to 3 | 3 | 0 problems | | |
 
@@ -32,8 +32,8 @@ All 372 checks of 0.6.0 are kept and pass; one was changed, because there are no
 ## Platforms
 | Platform | Exported | Exported game started | Test suite |
 |---|---|---|---|
-| Linux x86_64 | yes | yes, without a window and in a window drawn by the processor, exit code 0 | 427 passed |
-| Windows x86_64 | yes | yes, without a window and in a window (Direct3D 12, drawn by the processor), exit code 0 | 427 passed |
+| Linux x86_64 | yes | yes, without a window and in a window drawn by the processor, exit code 0 | 428 passed |
+| Windows x86_64 | yes | yes, without a window and in a window (Direct3D 12, drawn by the processor), exit code 0 | 428 passed |
 | macOS universal | yes | a build made shortly before the release started without a window on Apple silicon, exit code 0 | not yet: GitHub had no free Mac |
 | Android arm64 | yes, signature and alignment verified | **no**, no phone | **no** |
 

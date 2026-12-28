@@ -1,7 +1,7 @@
 # Development plan
 Follows the ten stages of the master brief. A box is ticked only when the work is in the game and checked.
 
-- [x] **1. Audit and critical fixes.** 39 bugs fixed, 1 not ours (30), 1 hardened without proof (27)
+- [x] **1. Audit and critical fixes.** 40 bugs fixed, 1 not ours (30), 1 hardened without proof (27)
 - [ ] **2. Player, vehicles, physics.** Done: crouch, first person, indicators, reversing lights, rescue, persistence, sprint, climbing, passenger seats, taxi, opening doors, instruments, wheels and tint, own animations, forgiving jumps, climbing out of water, passengers in boats, docking help. Left: rear doors, long stairs
 - [ ] **3. Traffic and pedestrians.** Done: indicators, shop visits, stop signs, overtaking, ambulance, day phases, umbrellas, separate density settings, looking out for obstacles. Left: routines of single people, density tested at its maximum on a GPU
 - [ ] **4. World and graphics.** Done: eight walk-in buildings. Left: more building types, parks, review of High to Ultra on a GPU

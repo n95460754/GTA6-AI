@@ -22,7 +22,7 @@ One set by hand: `godot --headless --fixed-fps 60 --path game res://tests/run_te
 | l | car doors, instruments, wheels and tint, eight buildings: doors, walls, hours, everything that can be done inside | 22 passed, 0 failed |
 | m | fishing, boat paint, traces of the decision, daily life, umbrellas, a save written by the real 0.5.0 | 37 passed, 0 failed |
 | n | saves in every condition, a save written by the real 0.6.0, every step of every mission (the ship arrival, a scene of its own, is in group d), forgiving jumps, climbing out of water, using things, people meeting | 27 passed, 0 failed |
-| o | brakes, damage, docking, water taxi, bakery, cinema, arcade rules, echo, no building inside another, sound at exit | 28 passed, 0 failed |
+| o | brakes, damage, docking, water taxi, bakery, cinema, arcade rules, echo, no building inside another, sound at exit, graphics options | 29 passed, 0 failed |
 | soak | the city alone at five places: jams, people in walls or walking on the spot, growing number of objects; seeds 1, 2 and 3 | 0 problems |
 | stress | cars thrown by physics, now with the bridge and island, seeds 1, 2 and 3 | 0 thrown |
 
